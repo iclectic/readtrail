@@ -1,6 +1,6 @@
 # ReadTrail feature audit
 
-**Last refreshed:** 10 November 2026 (Europe/London) — owner preflight handoff.  
+**Last refreshed:** 11 December 2026 (Europe/London).
 
 Legend: **Implemented** · **Partial** · **Deferred** · **Owner-gated**
 
@@ -26,11 +26,13 @@ Legend: **Implemented** · **Partial** · **Deferred** · **Owner-gated**
 | i18n framework | **Partial** | en-GB source module; not multi-locale |
 | Accessibility | **Partial** | Labels/targets/contrast tests/reduce-motion; device audit **Owner-gated** |
 | Error recovery | **Implemented** | Bootstrap retry + `AppErrorBoundary` |
+| Crash reporting seat | **Partial** | No-op module ready; vendor **Owner-gated** |
 | Offline catalogue | **Implemented** | Fails closed with Discover offline hint |
 | Import / export | **Implemented** | JSON, CSV, Markdown notes |
 | Reminders | **Implemented** | Local notifications |
 | Reading Memory | **Implemented** | Spaced review fields + UI |
 | Rate app | **Partial** | Wired via release config; store IDs empty until publish |
+| Ebook reader | **Deferred** | Tracker only; no EPUB/MOBI/Kindle engine |
 | AI | **Deferred** | Explicitly out of v1 |
 | Cloud sync / social | **Deferred** | Explicitly out of v1 |
 
@@ -48,7 +50,7 @@ Legend: **Implemented** · **Partial** · **Deferred** · **Owner-gated**
 | Maestro e2e stubs | **Partial** | Flows present; device run **Owner-gated** |
 | EAS profiles | **Partial** | Profiles exist; builds **Owner-gated** |
 | Privacy hosting | **Implemented** | jsDelivr URL live; optional Pages upgrade |
-| Store screenshot pack | **Partial** | Drop zone + Maestro ready; PNG capture **Owner-gated** |
+| Store screenshot pack | **Implemented** | Six phone PNGs in `store/screenshots/en-GB/` |
 | Dependency triage | **Implemented** | See SECURITY.md; `npm run audit:security` |
 | Owner preflight | **Implemented** | `npm run preflight` |
 
@@ -56,7 +58,8 @@ Legend: **Implemented** · **Partial** · **Deferred** · **Owner-gated**
 
 ## Related documents
 
-- [IMPLEMENTATION_PROGRESS.md](./IMPLEMENTATION_PROGRESS.md)  
-- [LAUNCH_RUNBOOK.md](./LAUNCH_RUNBOOK.md)  
-- [RELEASE_CHECKLIST.md](./RELEASE_CHECKLIST.md)  
-- [TEST_STRATEGY.md](./TEST_STRATEGY.md)  
+- [IMPLEMENTATION_PROGRESS.md](./IMPLEMENTATION_PROGRESS.md)
+- [LAUNCH_RUNBOOK.md](./LAUNCH_RUNBOOK.md)
+- [RELEASE_CHECKLIST.md](./RELEASE_CHECKLIST.md)
+- [TEST_STRATEGY.md](./TEST_STRATEGY.md)
+- [CRASH_REPORTING.md](./CRASH_REPORTING.md)

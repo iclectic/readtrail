@@ -1,95 +1,126 @@
 # ReadTrail
 
-ReadTrail is an offline-first reading companion for Android and iOS, built with Expo and React Native.
+A small, offline reading tracker for Android and iOS.
 
-It helps you build a personal library, track progress and sessions, keep a reading journal, set goals, and review insights — without requiring an account for core use.
+You keep a personal library. You log pages and timed sessions. You jot notes when something sticks. Goals and stats stay on your phone.
 
-## What you can do
+There is no account for the core app. No feed. No social layer. If you never search a catalogue, it never needs the network.
 
-- **Library** — add books manually or look up titles/ISBNs; organise by status, format, ownership, genre, tags and collections
-- **Progress** — page updates with validation, history, and automatic status changes
-- **Sessions** — timed reading sessions with duration tracking
-- **Journal** — notes, quotations and reflections attached to books
-- **Goals** — daily, weekly, monthly and annual targets you control
-- **Insights** — streaks, pages advanced, reading time, formats and authors
-- **Discover** — catalogue search plus personal recommendations from your own library
-- **Backup** — export and import JSON, CSV and Markdown notes
-- **Privacy** — data stays on device unless you export it; catalogue lookup is optional
+Built with Expo, React Native, TypeScript, and SQLite.
 
-## Tech stack
 
-- Expo SDK 54 · React Native · TypeScript
-- React Navigation (tabs + native stack)
-- SQLite via `expo-sqlite` with versioned migrations
-- Jest unit + SQLite integration tests · ESLint · GitHub Actions CI
+## What it is (and is not)
+
+ReadTrail is a **tracker**, not an ebook reader.
+
+It does not open EPUB, MOBI, or Kindle files. You add books yourself (or look one up), then record how you are getting on.
+
+That keeps the product honest and local. If you want a full reader later, that would be a different build of the product.
+
+
+## Features
+
+**Library**
+Add books by hand or look up a title or ISBN. Filter by status, format, ownership, genre, tags, and collections. Covers are optional.
+
+**Progress**
+Update the page you are on. History is kept. Status can move to finished when you hit the end.
+
+**Sessions**
+Start a timer while you read. Stop when you are done. Duration is stored against the book.
+
+**Journal**
+Notes, quotations, and reflections live on each book. Favourites can feed into Reading Memory later.
+
+**Goals and insights**
+Daily, weekly, monthly, or yearly targets. Streaks, pages advanced, time spent, and a simple annual report you can share.
+
+**Discover**
+Optional Open Library search when you are online. Local recommendations come from your own shelves when you are not.
+
+**Backup**
+Export and import JSON, CSV, or Markdown notes through the system share sheet.
+
+
+## Privacy in plain terms
+
+Your reading data sits in SQLite on the device.
+
+Catalogue and ISBN lookups only run when you ask for them. Camera is only for ISBN barcodes. Notifications are only for an optional daily reminder.
+
+The public privacy page is here:
+
+https://cdn.jsdelivr.net/gh/iclectic/readtrail@main/docs/site/privacy/
+
+Source files live under `docs/site/privacy/`. You can point `PRIVACY_POLICY_URL` at a cleaner host later if you prefer.
+
 
 ## Getting started
 
-### Requirements
-
-- Node.js LTS
-- npm
-- Expo Go, or iOS Simulator / Android emulator
-
-### Install
+You will need Node.js LTS, npm, and either Expo Go or a simulator / emulator.
 
 ```bash
 npm install
-```
-
-### Run
-
-```bash
 npm run start
 ```
 
-### Quality checks
+Quality gate before you change much:
 
 ```bash
 npm run verify
+```
+
+That runs typecheck, tests, and lint.
+
+Owner launch check (screenshots, security floor, go / no-go list):
+
+```bash
 npm run preflight
 ```
 
-(`verify` runs typecheck, tests and lint. `preflight` adds screenshot/security checks and an owner launch go/no-go report.)
 
-## Project map
+## Project layout
 
-- `App.tsx` — bootstrap (await DB), error boundary, theme, onboarding, navigation
-- `src/domain/` — pure business rules (progress, streaks, goals, analytics, backup reminder)
-- `src/db/` — SQLite, migrations, repositories
-- `src/services/` — progress/session/backup/metadata/recommendations
-- `src/theme/` · `src/components/` — design system
-- `src/screens/` — Library, Discover, Goals, Stats, Settings, Notes, Onboarding
-- `docs/` — architecture, launch runbook, store listing, release checklist, progress
-- `CHANGELOG.md` — release notes for the 1.0 candidate
+A short map, not a tour.
 
-## Data and privacy
+| Path | Role |
+|------|------|
+| `App.tsx` | Bootstrap, error boundary, theme, onboarding, navigation |
+| `src/domain/` | Pure rules (progress, streaks, goals, analytics) |
+| `src/db/` | SQLite, migrations, repositories |
+| `src/services/` | Progress, sessions, backup, metadata, recommendations |
+| `src/theme/` and `src/components/` | Design system |
+| `src/screens/` | Library, Discover, Goals, Stats, Settings, Notes |
+| `docs/` | Architecture, launch runbook, store copy, checklists |
+| `store/` | Listing metadata and phone screenshots |
+| `CHANGELOG.md` | What changed for the 1.0 candidate |
 
-All core reading data is stored locally in SQLite.
 
-- No authentication required for offline use
-- No cloud sync in the current release path
-- Optional Open Library requests only when you search or look up an ISBN
-- Export creates files shared via the system share sheet
+## Builds
 
-## Builds (EAS)
-
-`eas.json` includes `development`, `preview` and `production` profiles. See `docs/EAS_RELEASE.md` and the owner [launch runbook](docs/LAUNCH_RUNBOOK.md).
+EAS profiles for development, preview, and production are in `eas.json`.
 
 ```bash
 eas build --profile production --platform ios
 eas build --profile production --platform android
 ```
 
-Do not submit to stores or change production credentials without explicit authorisation.
+Do not submit to the stores, and do not spend on Apple or Google accounts, until you have explicitly decided to. Details: `docs/EAS_RELEASE.md` and `docs/LAUNCH_RUNBOOK.md`.
 
-## Privacy policy
+Soft launch notes (internal testing / TestFlight) are in the same runbook.
 
-Public page (wired in `src/config/release.ts`):  
-`https://cdn.jsdelivr.net/gh/iclectic/readtrail@main/docs/site/privacy/`
 
-Source: `docs/site/privacy/`. Optional cleaner host via GitHub Pages or a custom domain — see the [launch runbook](docs/LAUNCH_RUNBOOK.md).
+## Docs worth opening
+
+- `docs/LAUNCH_RUNBOOK.md` for shipping
+- `docs/STORE_LISTING.md` for en-GB listing copy
+- `docs/ACCESSIBILITY.md` for a11y status
+- `docs/SECURITY.md` for dependency triage
+- `docs/IMPLEMENTATION_PROGRESS.md` for what is done
+
 
 ## Licence
 
-Proprietary — see [`LICENSE`](./LICENSE). All rights reserved; not licensed for reuse unless an open-source licence is expressly published later.
+Proprietary. See [`LICENSE`](./LICENSE).
+
+All rights reserved. The project is not licensed for reuse unless an open-source licence is published here on purpose later.

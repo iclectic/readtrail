@@ -96,4 +96,11 @@ describe("release readiness artefacts", () => {
       : read("LICENCE");
     expect(text).toMatch(/all rights reserved/i);
   });
+
+  it("ships a crash-reporting seat and soft-launch notes", () => {
+    expect(existsSync(join(root, "src/services/crashReporting.ts"))).toBe(true);
+    expect(existsSync(join(root, "docs/CRASH_REPORTING.md"))).toBe(true);
+    expect(read("docs/LAUNCH_RUNBOOK.md")).toMatch(/Soft launch/i);
+    expect(read("README.md")).not.toMatch(/\u2014/);
+  });
 });

@@ -1,6 +1,7 @@
 import React, { Component, type ErrorInfo, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { palette } from "../theme/tokens";
+import { reportError } from "../services/crashReporting";
 import { logger } from "../utils/logger";
 
 type Props = {
@@ -29,6 +30,7 @@ export class AppErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     logger.error("[ui] render error", error, info.componentStack);
+    reportError(error, { componentStack: info.componentStack ?? undefined });
   }
 
   private handleReset = () => {
