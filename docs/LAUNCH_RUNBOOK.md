@@ -4,13 +4,13 @@ Single checklist for shipping 1.0 after the engineering stack merges. **Do not s
 
 ## 0. Merge status
 
-The offline 1.0 engineering stack is on `main` (through a11y/phone-first #15).  
+The offline 1.0 engineering stack is on `main` (through screenshots #21 and later polish).
 
 ```bash
 npm run preflight
 ```
 
-Runs verify, screenshot pack check, security audit, and prints engineering OK vs owner-gated blockers. Dependency notes: [SECURITY.md](./SECURITY.md). Phone-first: `ios.supportsTablet` is false — capture phone screenshots only unless you re-enable tablet.
+Runs verify, screenshot pack check, security audit, and prints engineering OK vs owner-gated blockers. Dependency notes: [SECURITY.md](./SECURITY.md). Phone-first: `ios.supportsTablet` is false. Capture phone screenshots only unless you re-enable tablet.
 
 ---
 
@@ -66,7 +66,31 @@ Manual charter: [TEST_STRATEGY.md](./TEST_STRATEGY.md) § manual + [ACCESSIBILIT
 
 ---
 
-## 5. EAS production (authorisation required)
+## 5. Soft launch (recommended before public)
+
+Do this on a closed track first. It catches signing and listing mistakes cheaply.
+
+### Android (Play internal / closed testing)
+
+1. Link the EAS project and create a production (or preview) Android build.
+2. Create an **internal testing** track in Play Console.
+3. Upload the AAB, add yourself (and a tiny tester list).
+4. Install from the track on a physical phone.
+5. Smoke: add a book, update progress, export JSON, open privacy notice.
+
+### iOS (TestFlight)
+
+1. Production iOS build via EAS.
+2. Upload to App Store Connect.
+3. Add internal testers (or a small external group with notes from `docs/STORE_LISTING.md`).
+4. Install from TestFlight on a physical iPhone.
+5. Same smoke as Android, plus VoiceOver on the add-book and progress paths.
+
+Only move to production submit when that closed track feels boringly fine.
+
+---
+
+## 6. EAS production (authorisation required)
 
 See [EAS_RELEASE.md](./EAS_RELEASE.md).
 
@@ -77,8 +101,8 @@ eas build --profile production --platform android
 
 After listings exist:
 
-1. Set `APP_STORE_ID` in `src/config/release.ts`.  
-2. Set `PLAY_STORE_LISTING_LIVE = true`.  
+1. Set `APP_STORE_ID` in `src/config/release.ts`.
+2. Set `PLAY_STORE_LISTING_LIVE = true`.
 3. Patch-release so **Rate ReadTrail** opens the stores.
 
 Submit only with explicit authorisation:
@@ -90,17 +114,19 @@ eas submit --profile production --platform android
 
 ---
 
-## 6. Post-launch
+## 7. Post-launch
 
-- Monitor support mailbox for 48h.  
-- Watch crash-free sessions if/when a reporter is added.  
+- Monitor support mailbox for 48h.
+- Crash reporting seat is ready but empty; see [CRASH_REPORTING.md](./CRASH_REPORTING.md) if you want a vendor later.
 - Hotfix vs binary: prefer store binary for schema migrations; EAS Update only for JS-only fixes that do not require native/schema changes.
 
 ---
 
 ## Related docs
 
-- [RELEASE_CHECKLIST.md](./RELEASE_CHECKLIST.md)  
-- [STORE_ASSETS.md](./STORE_ASSETS.md)  
-- [VERIFICATION_REPORT.md](./VERIFICATION_REPORT.md)  
-- [IMPLEMENTATION_PROGRESS.md](./IMPLEMENTATION_PROGRESS.md)  
+- [RELEASE_CHECKLIST.md](./RELEASE_CHECKLIST.md)
+- [STORE_ASSETS.md](./STORE_ASSETS.md)
+- [VERIFICATION_REPORT.md](./VERIFICATION_REPORT.md)
+- [IMPLEMENTATION_PROGRESS.md](./IMPLEMENTATION_PROGRESS.md)
+- [CRASH_REPORTING.md](./CRASH_REPORTING.md)
+

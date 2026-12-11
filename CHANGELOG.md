@@ -50,6 +50,12 @@ First public offline-first release candidate.
 
 - Phone screenshot set (`store/screenshots/en-GB/`, 1080×2400) captured from shipping UI
 
+### Docs and tooling
+
+- README rewritten for clarity (tracker positioning)
+- Soft-launch steps in the launch runbook
+- Optional crash-reporting seat (no vendor yet)
+
 ### Known owner follow-ups
 
 - Confirm support mailbox; authorise EAS/store submission (`EXPO_TOKEN` + store credentials)
