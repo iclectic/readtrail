@@ -1,6 +1,6 @@
 import React, { Component, type ErrorInfo, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { palette } from "../theme/tokens";
+import { Appearance, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { darkPalette, palette } from "../theme/tokens";
 import { logger } from "../utils/logger";
 
 type Props = {
@@ -13,9 +13,12 @@ type State = {
   message: string;
 };
 
+const SERIF = Platform.select({ ios: "Georgia", default: "serif" });
+
 /**
  * Catches render errors so a single screen failure does not white-screen the app.
- * Class component required for componentDidCatch.
+ * Class component required for componentDidCatch. It renders outside the theme
+ * provider (the provider may be what failed), so it reads the OS scheme.
  */
 export class AppErrorBoundary extends Component<Props, State> {
   state: State = { hasError: false, message: "" };
@@ -38,25 +41,32 @@ export class AppErrorBoundary extends Component<Props, State> {
 
   render() {
     if (!this.state.hasError) return this.props.children;
+    const p = Appearance.getColorScheme() === "dark" ? darkPalette : palette;
 
     return (
-      <View style={styles.wrap} accessibilityRole="alert">
-        <Text style={styles.brand}>ReadTrail</Text>
-        <Text style={styles.title}>Something went wrong</Text>
-        <Text style={styles.body}>
+      <View style={[styles.wrap, { backgroundColor: p.paper }]} accessibilityRole="alert">
+        <Text style={[styles.brand, { color: p.accent }]}>ReadTrail</Text>
+        <Text style={[styles.title, { color: p.ink }]}>Something went wrong</Text>
+        <Text style={[styles.body, { color: p.inkMuted }]}>
           The screen hit an unexpected error. Your library data on this device has not been
           cleared. You can try again or reopen the app.
         </Text>
-        <Text style={styles.detail} numberOfLines={4}>
+        <Text
+          style={[styles.detail, { color: p.inkSubtle, backgroundColor: p.paperSunken }]}
+          numberOfLines={4}
+        >
           {this.state.message}
         </Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Try again"
           onPress={this.handleReset}
-          style={({ pressed }) => [styles.button, { opacity: pressed ? 0.88 : 1 }]}
+          style={({ pressed }) => [
+            styles.button,
+            { backgroundColor: p.accent, transform: [{ scale: pressed ? 0.97 : 1 }] },
+          ]}
         >
-          <Text style={styles.buttonLabel}>Try again</Text>
+          <Text style={[styles.buttonLabel, { color: p.accentInk }]}>Try again</Text>
         </Pressable>
       </View>
     );
@@ -69,43 +79,28 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 12,
-    padding: 24,
-    backgroundColor: palette.paper,
+    padding: 28,
   },
-  brand: {
-    fontSize: 28,
-    fontWeight: "700",
-    color: palette.accent,
-    letterSpacing: -0.4,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: "700",
-    color: palette.ink,
-  },
-  body: {
-    color: palette.inkMuted,
-    textAlign: "center",
-    lineHeight: 22,
-  },
+  brand: { fontFamily: SERIF, fontSize: 22, letterSpacing: -0.3 },
+  title: { fontFamily: SERIF, fontSize: 32, letterSpacing: -0.5, textAlign: "center" },
+  body: { textAlign: "center", lineHeight: 22, fontSize: 15, maxWidth: 360 },
   detail: {
-    color: palette.inkSubtle,
     textAlign: "center",
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 12,
+    lineHeight: 17,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    overflow: "hidden",
+    maxWidth: 360,
   },
   button: {
     marginTop: 8,
-    minHeight: 44,
-    paddingHorizontal: 20,
+    minHeight: 48,
+    paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 12,
-    backgroundColor: palette.accent,
     justifyContent: "center",
   },
-  buttonLabel: {
-    color: palette.accentInk,
-    fontWeight: "700",
-    fontSize: 16,
-  },
+  buttonLabel: { fontWeight: "700", fontSize: 16 },
 });

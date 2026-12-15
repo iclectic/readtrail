@@ -1,5 +1,7 @@
 import React, { useCallback, useMemo, useState } from "react";
-import { Alert, FlatList, StyleSheet, Text, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, View } from "react-native";
+import Animated from "react-native-reanimated";
+import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Goal, GoalType, ProgressEntry, ReadingSession, Book } from "../../domain/types";
@@ -21,14 +23,25 @@ import {
   getAllSessions,
   updateGoal,
 } from "../../db";
-import { Button, Chip, EmptyState, ProgressBar, TextField } from "../../components";
-import { useTheme } from "../../theme";
+import {
+  AppText,
+  Button,
+  Chip,
+  EmptyState,
+  IconButton,
+  ProgressRing,
+  ScreenHeader,
+  Stepper,
+  useFeedback,
+} from "../../components";
+import { EXIT_FADE, REFLOW, staggerDelay, useTheme } from "../../theme";
 import { successHaptic, warningHaptic } from "../../utils/haptics";
 import { logger } from "../../utils/logger";
 
 export function GoalsScreen() {
   const insets = useSafeAreaInsets();
-  const { colors, typography, spacing, radii } = useTheme();
+  const { colors, spacing, radii, reduceMotion } = useTheme();
+  const { toast } = useFeedback();
   const [goals, setGoals] = useState<Goal[]>([]);
   const [books, setBooks] = useState<Book[]>([]);
   const [entries, setEntries] = useState<ProgressEntry[]>([]);
@@ -114,6 +127,7 @@ export function GoalsScreen() {
         periodEnd: bounds.periodEnd,
       });
       successHaptic();
+      toast(`Goal set: ${goalTypeLabel(type).toLowerCase()}`);
       await load();
     } catch {
       Alert.alert("Error", "Could not create goal.");
@@ -139,120 +153,174 @@ export function GoalsScreen() {
     ]);
   }
 
+  function currentFor(goal: Goal) {
+    switch (goal.type) {
+      case "daily_pages":
+        return metrics.daily_pages;
+      case "weekly_pages":
+        return metrics.weekly_pages;
+      case "daily_minutes":
+        return metrics.daily_minutes;
+      case "weekly_minutes":
+        return metrics.weekly_minutes;
+      case "monthly_books":
+        return metrics.monthly_books;
+      default:
+        return metrics.yearly_books;
+    }
+  }
+
+  const completeCount = goals.filter((g) => {
+    const c = currentFor(g);
+    return goalProgress(g, { pagesRead: c, minutesRead: c, booksFinished: c }).complete;
+  }).length;
+
   return (
-    <View
-      style={[
-        styles.container,
-        {
-          backgroundColor: colors.paper,
-          paddingTop: insets.top + spacing.md,
-          paddingHorizontal: spacing.md,
-          paddingBottom: insets.bottom + spacing.md,
-          gap: spacing.sm,
-        },
-      ]}
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.paper }}
+      contentContainerStyle={{
+        paddingHorizontal: spacing.md + 4,
+        paddingBottom: insets.bottom + spacing.xxl,
+        gap: spacing.lg,
+      }}
+      keyboardShouldPersistTaps="handled"
     >
-      <Text style={[typography.title, { color: colors.ink }]} accessibilityRole="header">
-        Reading goals
-      </Text>
-      <Text style={[typography.body, { color: colors.inkMuted }]}>
-        Gentle targets you control. Streaks and reminders can be disabled in Settings.
-      </Text>
-
-      <View style={styles.row}>
-        {GOAL_TYPES.map((goalType) => (
-          <Chip
-            key={goalType}
-            label={goalTypeLabel(goalType)}
-            selected={type === goalType}
-            onPress={() => {
-              setType(goalType);
-              setTarget(String(defaultTargetForType(goalType)));
-            }}
-          />
-        ))}
-      </View>
-      <TextField label="Target" value={target} onChangeText={setTarget} keyboardType="number-pad" />
-      <Button label="Create goal" loading={saving} onPress={onCreate} />
-
-      <FlatList
-        data={goals}
-        keyExtractor={(item) => item.id}
-        initialNumToRender={8}
-        windowSize={7}
-        removeClippedSubviews
-        ListEmptyComponent={
-          <EmptyState
-            title="No active goals"
-            body="Set a target for pages, time or books finished."
-          />
-        }
-        renderItem={({ item }) => {
-          const current =
-            item.type === "daily_pages"
-              ? metrics.daily_pages
-              : item.type === "weekly_pages"
-                ? metrics.weekly_pages
-                : item.type === "daily_minutes"
-                  ? metrics.daily_minutes
-                  : item.type === "weekly_minutes"
-                    ? metrics.weekly_minutes
-                    : item.type === "monthly_books"
-                      ? metrics.monthly_books
-                      : metrics.yearly_books;
-          const progress = goalProgress(item, {
-            pagesRead: current,
-            minutesRead: current,
-            booksFinished: current,
-          });
-          const statusLabel = `${goalTypeLabel(item.type)}: ${progress.current} of ${progress.target}${
-            progress.complete ? ", complete" : ""
-          }`;
-          return (
-            <View
-              accessible
-              accessibilityRole="summary"
-              accessibilityLabel={statusLabel}
-              style={[
-                styles.card,
-                {
-                  borderColor: colors.line,
-                  backgroundColor: colors.paperElevated,
-                  borderRadius: radii.md,
-                  gap: spacing.xs,
-                },
-              ]}
-            >
-              <Text style={[typography.bodyStrong, { color: colors.ink }]} accessible={false}>
-                {goalTypeLabel(item.type)}
-              </Text>
-              <Text
-                style={[typography.caption, { color: colors.inkMuted }]}
-                accessible={false}
-              >
-                {progress.current} / {progress.target}
-                {progress.complete ? " · complete" : ""}
-              </Text>
-              <ProgressBar percent={progress.percent} />
-              <Button
-                label={`Remove ${goalTypeLabel(item.type)} goal`}
-                variant="ghost"
-                onPress={() => confirmDelete(item)}
-              />
-            </View>
-          );
-        }}
+      <ScreenHeader
+        inset
+        eyebrow={goals.length ? `${completeCount} of ${goals.length} met` : "Gentle targets"}
+        title="Goals"
+        subtitle="Targets you control. Streaks and reminders can be turned off in Settings."
       />
-    </View>
+
+      {goals.length === 0 ? (
+        <EmptyState inline art="flag-outline" title="No active goals" body="Set a target for pages, time or books finished." />
+      ) : (
+        <View style={{ gap: spacing.sm }}>
+          {goals.map((item, index) => {
+            const current = currentFor(item);
+            const progress = goalProgress(item, {
+              pagesRead: current,
+              minutesRead: current,
+              booksFinished: current,
+            });
+            const summary = `${goalTypeLabel(item.type)}: ${progress.current} of ${progress.target}${
+              progress.complete ? ", complete" : ""
+            }`;
+            return (
+              <Animated.View
+                key={item.id}
+                layout={reduceMotion ? undefined : REFLOW}
+                exiting={reduceMotion ? undefined : EXIT_FADE}
+                style={[
+                  styles.card,
+                  {
+                    borderColor: progress.complete ? colors.giltSoft : colors.line,
+                    backgroundColor: progress.complete ? colors.giltSoft : colors.paperElevated,
+                    borderRadius: radii.xl,
+                    padding: spacing.md,
+                    gap: spacing.md,
+                  },
+                ]}
+              >
+                <ProgressRing
+                  percent={progress.percent}
+                  size={72}
+                  stroke={6}
+                  tone={progress.complete ? "gilt" : "accent"}
+                  animateOnMount
+                  delay={staggerDelay(index)}
+                  accessibilityLabel={summary}
+                >
+                  {progress.complete ? (
+                    <Ionicons name="checkmark" size={26} color={colors.gilt} />
+                  ) : (
+                    <AppText variant="label" tabular>
+                      {Math.round(progress.percent)}%
+                    </AppText>
+                  )}
+                </ProgressRing>
+                <View style={{ flex: 1, gap: 2 }} accessible accessibilityLabel={summary}>
+                  <AppText variant="eyebrow" tone={progress.complete ? "gilt" : "subtle"}>
+                    {progress.complete ? "Goal met" : PERIOD[item.type]}
+                  </AppText>
+                  <AppText variant="subtitle">{goalTypeLabel(item.type)}</AppText>
+                  <AppText variant="headline" tabular>
+                    {progress.current}
+                    <AppText variant="callout" tone="subtle">
+                      {" "}
+                      / {progress.target} {UNIT[item.type]}
+                    </AppText>
+                  </AppText>
+                </View>
+                <IconButton
+                  icon="close"
+                  label={`Remove ${goalTypeLabel(item.type)} goal`}
+                  onPress={() => confirmDelete(item)}
+                />
+              </Animated.View>
+            );
+          })}
+        </View>
+      )}
+
+      <View
+        style={[
+          styles.composer,
+          { backgroundColor: colors.paperSunken, borderRadius: radii.xl, padding: spacing.md, gap: spacing.md },
+        ]}
+      >
+        <AppText variant="headline" accessibilityRole="header">
+          New goal
+        </AppText>
+        <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel="Goal type">
+          {GOAL_TYPES.map((goalType) => (
+            <Chip
+              key={goalType}
+              label={goalTypeLabel(goalType)}
+              accessibilityRole="radio"
+              selected={type === goalType}
+              onPress={() => {
+                setType(goalType);
+                setTarget(String(defaultTargetForType(goalType)));
+              }}
+            />
+          ))}
+        </View>
+        <Stepper
+          label="Target"
+          value={Number(target) || 0}
+          onChange={(v) => setTarget(String(v))}
+          min={1}
+          max={10000}
+          step={type.endsWith("books") ? 1 : 5}
+          suffix={UNIT[type]}
+        />
+        <Button label="Create goal" icon="flag" loading={saving} onPress={onCreate} />
+      </View>
+    </ScrollView>
   );
 }
 
+const UNIT: Record<GoalType, string> = {
+  daily_pages: "pages",
+  weekly_pages: "pages",
+  daily_minutes: "min",
+  weekly_minutes: "min",
+  monthly_books: "books",
+  yearly_books: "books",
+};
+
+const PERIOD: Record<GoalType, string> = {
+  daily_pages: "Today",
+  weekly_pages: "This week",
+  daily_minutes: "Today",
+  weekly_minutes: "This week",
+  monthly_books: "This month",
+  yearly_books: "This year",
+};
+
 const styles = StyleSheet.create({
-  container: { flex: 1 },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  card: {
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 14,
-    marginTop: 10,
-  },
+  card: { borderWidth: StyleSheet.hairlineWidth, flexDirection: "row", alignItems: "center" },
+  composer: {},
 });

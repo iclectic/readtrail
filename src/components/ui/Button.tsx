@@ -1,92 +1,119 @@
 import React from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  type PressableProps,
-} from "react-native";
-import { useTheme } from "../../theme";
+import { ActivityIndicator, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import Animated from "react-native-reanimated";
+import { CSS_EASE_OUT, DURATION, useTheme } from "../../theme";
 import { ensureMinTouchSize } from "../../utils/accessibility";
+import { AppText } from "./AppText";
+import { Touchable, type TouchableProps } from "./Touchable";
 
-type Variant = "primary" | "secondary" | "danger" | "ghost";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "quiet" | "night";
+type Size = "sm" | "md" | "lg";
 
-type Props = PressableProps & {
+type Props = Omit<TouchableProps, "children"> & {
   label: string;
-  variant?: Variant;
+  variant?: ButtonVariant;
+  size?: Size;
   loading?: boolean;
+  icon?: keyof typeof Ionicons.glyphMap;
+  trailingIcon?: keyof typeof Ionicons.glyphMap;
+  /** Stretch to the parent's width. Default true for md/lg. */
+  block?: boolean;
+  style?: StyleProp<ViewStyle>;
 };
 
+/**
+ * Buttons keep their label in the layout while loading (only its opacity
+ * changes), so the spinner never changes the button's width — no layout shift.
+ */
 export function Button({
   label,
   variant = "primary",
+  size = "md",
   loading = false,
+  icon,
+  trailingIcon,
+  block,
   disabled,
   style,
+  accessibilityLabel,
   ...rest
 }: Props) {
-  const { colors, radii, typography, touchTarget, maxFontSizeMultiplier } = useTheme();
-  const isDisabled = disabled || loading;
-  const minHeight = ensureMinTouchSize(touchTarget);
+  const { colors, radii, touchTarget } = useTheme();
+  const isDisabled = Boolean(disabled) || loading;
 
-  const backgroundColor =
-    variant === "primary"
-      ? colors.accent
-      : variant === "danger"
-        ? colors.dangerSoft
-        : variant === "secondary"
-          ? colors.paperElevated
-          : "transparent";
-
-  const textColor =
-    variant === "primary"
-      ? colors.accentInk
-      : variant === "danger"
-        ? colors.danger
-        : colors.ink;
-
-  const borderColor =
-    variant === "secondary" || variant === "ghost" ? colors.line : "transparent";
+  const palette: Record<ButtonVariant, { bg: string; fg: string; border: string }> = {
+    primary: { bg: colors.accent, fg: colors.accentInk, border: colors.accent },
+    secondary: { bg: colors.paperElevated, fg: colors.ink, border: colors.lineStrong },
+    ghost: { bg: "transparent", fg: colors.ink, border: "transparent" },
+    danger: { bg: colors.dangerSoft, fg: colors.danger, border: colors.dangerSoft },
+    quiet: { bg: "transparent", fg: colors.accent, border: "transparent" },
+    night: { bg: colors.nightGilt, fg: colors.night, border: colors.nightGilt },
+  };
+  const { bg, fg, border } = palette[variant];
+  const heights = { sm: 36, md: ensureMinTouchSize(touchTarget) + 4, lg: 56 };
+  const isBlock = block ?? (size !== "sm" && variant !== "quiet");
+  const textVariant = size === "sm" ? "label" : "bodyStrong";
 
   return (
-    <Pressable
+    <Touchable
       accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: isDisabled, busy: Boolean(loading) }}
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
       disabled={isDisabled}
-      style={(state) => [
+      hitSlop={size === "sm" ? 6 : 4}
+      style={[
         styles.base,
         {
-          minHeight,
-          backgroundColor,
-          borderColor,
-          borderRadius: radii.md,
-          opacity: isDisabled ? 0.55 : state.pressed ? 0.88 : 1,
+          minHeight: heights[size],
+          paddingHorizontal: size === "sm" ? 14 : 20,
+          backgroundColor: bg,
+          borderColor: border,
+          borderRadius: size === "lg" ? radii.lg : radii.md,
+          alignSelf: isBlock ? "stretch" : "flex-start",
         },
-        typeof style === "function" ? style(state) : style,
+        variant === "quiet" ? styles.quiet : null,
+        style,
       ]}
       {...rest}
     >
-      {loading ? (
-        <ActivityIndicator color={textColor} />
-      ) : (
-        <Text
-          maxFontSizeMultiplier={maxFontSizeMultiplier}
-          style={[typography.bodyStrong, { color: textColor }]}
-        >
+      <Animated.View
+        style={[
+          styles.content,
+          {
+            opacity: loading ? 0 : 1,
+            transitionProperty: "opacity",
+            transitionDuration: DURATION.quick,
+            transitionTimingFunction: CSS_EASE_OUT,
+          },
+        ]}
+      >
+        {icon ? <Ionicons name={icon} size={size === "sm" ? 16 : 19} color={fg} /> : null}
+        <AppText variant={textVariant} style={{ color: fg }} numberOfLines={1}>
           {label}
-        </Text>
-      )}
-    </Pressable>
+        </AppText>
+        {trailingIcon ? (
+          <Ionicons name={trailingIcon} size={size === "sm" ? 15 : 17} color={fg} />
+        ) : null}
+      </Animated.View>
+      {loading ? (
+        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+          <View style={styles.spinner}>
+            <ActivityIndicator color={fg} />
+          </View>
+        </View>
+      ) : null}
+    </Touchable>
   );
 }
 
 const styles = StyleSheet.create({
   base: {
     borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
     alignItems: "center",
     justifyContent: "center",
   },
+  quiet: { paddingHorizontal: 4, minHeight: 36 },
+  content: { flexDirection: "row", alignItems: "center", gap: 8 },
+  spinner: { flex: 1, alignItems: "center", justifyContent: "center" },
 });

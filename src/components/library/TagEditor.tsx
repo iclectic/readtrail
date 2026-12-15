@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { Chip } from "../ui/Chip";
 import { TextField } from "../ui/TextField";
-import { Button } from "../ui/Button";
-import { useTheme } from "../../theme";
+import { IconButton } from "../ui/IconButton";
+import { AppText } from "../ui/AppText";
+import { REFLOW, useTheme } from "../../theme";
 import { parseTagNames } from "../../domain/tags";
 
 type Props = {
@@ -12,15 +14,16 @@ type Props = {
   onChange: (tags: string[]) => void;
 };
 
+/**
+ * Tag editor. Added tags join the row and the row reflows (layout
+ * transition); suggestions are one tap away below.
+ */
 export function TagEditor({ value, suggestions = [], onChange }: Props) {
-  const { colors, typography, spacing } = useTheme();
+  const { spacing, reduceMotion } = useTheme();
   const [draft, setDraft] = useState("");
 
   const unusedSuggestions = useMemo(
-    () =>
-      suggestions.filter(
-        (s) => !value.some((v) => v.toLowerCase() === s.toLowerCase())
-      ),
+    () => suggestions.filter((s) => !value.some((v) => v.toLowerCase() === s.toLowerCase())),
     [suggestions, value]
   );
 
@@ -37,37 +40,52 @@ export function TagEditor({ value, suggestions = [], onChange }: Props) {
 
   return (
     <View style={{ gap: spacing.sm }} accessibilityLabel="Book tags">
-      <Text style={[typography.label, { color: colors.ink }]} accessibilityRole="header">
+      <AppText variant="label" accessibilityRole="header">
         Tags
-      </Text>
-      <View style={styles.row} accessibilityLabel={`${value.length} tags selected`}>
-        {value.map((tag) => (
-          <Chip
-            key={tag}
-            label={tag}
-            selected
-            onPress={() => onChange(value.filter((t) => t !== tag))}
-            accessibilityHint="Double tap to remove tag"
+      </AppText>
+      {value.length > 0 ? (
+        <View style={styles.row} accessibilityLabel={`${value.length} tags selected`}>
+          {value.map((tag) => (
+            <Animated.View key={tag} layout={reduceMotion ? undefined : REFLOW}>
+              <Chip
+                label={tag}
+                icon="close"
+                selected
+                appearance="soft"
+                onPress={() => onChange(value.filter((t) => t !== tag))}
+                accessibilityHint="Double tap to remove tag"
+              />
+            </Animated.View>
+          ))}
+        </View>
+      ) : null}
+      <View style={styles.addRow}>
+        <View style={{ flex: 1 }}>
+          <TextField
+            label="Add tags (comma separated)"
+            hideLabel
+            value={draft}
+            onChangeText={setDraft}
+            autoCapitalize="none"
+            placeholder="Add tags, e.g. favourites, classics"
+            onSubmitEditing={addFromDraft}
+            returnKeyType="done"
+            icon="pricetag-outline"
           />
-        ))}
+        </View>
+        <IconButton
+          icon="add"
+          label="Add tags"
+          variant="filled"
+          size={44}
+          disabled={!draft.trim()}
+          onPress={addFromDraft}
+        />
       </View>
-      <TextField
-        label="Add tags (comma separated)"
-        value={draft}
-        onChangeText={setDraft}
-        autoCapitalize="none"
-        placeholder="e.g. favourites, classics"
-        onSubmitEditing={addFromDraft}
-      />
-      <Button label="Add tags" variant="secondary" onPress={addFromDraft} />
       {unusedSuggestions.length > 0 ? (
         <View style={styles.row}>
           {unusedSuggestions.slice(0, 8).map((tag) => (
-            <Chip
-              key={tag}
-              label={`+ ${tag}`}
-              onPress={() => onChange([...value, tag])}
-            />
+            <Chip key={tag} label={tag} icon="add" onPress={() => onChange([...value, tag])} />
           ))}
         </View>
       ) : null}
@@ -77,4 +95,5 @@ export function TagEditor({ value, suggestions = [], onChange }: Props) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  addRow: { flexDirection: "row", alignItems: "center", gap: 8 },
 });

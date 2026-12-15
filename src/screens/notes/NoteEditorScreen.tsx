@@ -1,5 +1,14 @@
 import React, { useEffect, useState } from "react";
-import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { LibraryStackParamList } from "../../types/navigation";
 import type { NoteKind } from "../../domain/types";
@@ -7,7 +16,15 @@ import { NOTE_KINDS } from "../../domain/types";
 import { createId } from "../../domain";
 import { createNote, deleteNote, getNoteById, updateNote } from "../../db";
 import { enrolNoteInMemory, removeNoteFromMemory } from "../../services/memoryService";
-import { Button, Chip, TextField } from "../../components";
+import {
+  AppText,
+  Button,
+  ListRow,
+  SegmentedControl,
+  Surface,
+  TextField,
+  useFeedback,
+} from "../../components";
 import { useTheme } from "../../theme";
 import { successHaptic, warningHaptic } from "../../utils/haptics";
 import { logger } from "../../utils/logger";
@@ -17,7 +34,9 @@ type Props = NativeStackScreenProps<LibraryStackParamList, "NoteEditor">;
 export function NoteEditorScreen({ navigation, route }: Props) {
   const { bookId, noteId } = route.params;
   const isEdit = Boolean(noteId);
-  const { colors, typography, spacing } = useTheme();
+  const { colors, typography, spacing, radii, maxFontSizeMultiplier } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { toast } = useFeedback();
   const [body, setBody] = useState("");
   const [page, setPage] = useState("");
   const [tags, setTags] = useState("");
@@ -92,6 +111,7 @@ export function NoteEditorScreen({ navigation, route }: Props) {
         if (enrol) await enrolNoteInMemory(created.id);
       }
       successHaptic();
+      toast(isEdit ? "Note updated" : "Note saved");
       navigation.goBack();
     } catch (e) {
       logger.error("[note] save failed", e);
@@ -112,6 +132,7 @@ export function NoteEditorScreen({ navigation, route }: Props) {
         onPress: async () => {
           await deleteNote(noteId);
           successHaptic();
+          toast("Note deleted");
           navigation.goBack();
         },
       },
@@ -119,75 +140,98 @@ export function NoteEditorScreen({ navigation, route }: Props) {
   }
 
   return (
-    <ScrollView
+    <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: colors.paper }}
-      contentContainerStyle={{ padding: spacing.md, gap: spacing.sm }}
-      keyboardShouldPersistTaps="handled"
+      behavior={Platform.select({ ios: "padding", android: undefined })}
     >
-      <Text style={[typography.title, { color: colors.ink }]} accessibilityRole="header">
-        {isEdit ? "Edit note" : "Add note"}
-      </Text>
-      <Text style={[typography.label, { color: colors.ink }]} accessibilityRole="header">
-        Type
-      </Text>
-      <View
-        style={styles.row}
-        accessibilityRole="radiogroup"
-        accessibilityLabel={`Note type, ${kind} selected`}
+      <ScrollView
+        contentContainerStyle={{ padding: spacing.md + 4, paddingBottom: insets.bottom + spacing.xl, gap: spacing.md }}
+        keyboardShouldPersistTaps="handled"
       >
-        {NOTE_KINDS.map((k) => (
-          <Chip
-            key={k}
-            label={k[0]!.toUpperCase() + k.slice(1)}
-            selected={kind === k}
-            onPress={() => setKind(k)}
+        <SegmentedControl
+          accessibilityLabel="Note type"
+          value={kind}
+          onChange={setKind}
+          segments={NOTE_KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))}
+        />
+        <View
+          style={[
+            styles.page,
+            {
+              backgroundColor: colors.paperElevated,
+              borderColor: colors.line,
+              borderLeftColor: kind === "quote" ? colors.gilt : colors.line,
+              borderRadius: radii.lg,
+              padding: spacing.md,
+            },
+          ]}
+        >
+          <TextInput
+            value={body}
+            onChangeText={setBody}
+            multiline
+            accessibilityLabel="Note"
+            placeholder={
+              kind === "quote"
+                ? "Copy the passage exactly as written…"
+                : kind === "reflection"
+                  ? "What did this make you think?"
+                  : "Write a note…"
+            }
+            placeholderTextColor={colors.inkSubtle}
+            maxFontSizeMultiplier={maxFontSizeMultiplier}
+            style={[
+              kind === "quote" ? typography.quote : typography.body,
+              styles.bodyInput,
+              { color: colors.ink },
+            ]}
           />
-        ))}
-      </View>
-      <TextField
-        label="Note"
-        value={body}
-        onChangeText={setBody}
-        multiline
-        style={{ minHeight: 140, textAlignVertical: "top" }}
-      />
-      <TextField label="Page (optional)" value={page} onChangeText={setPage} keyboardType="number-pad" />
-      <TextField
-        label="Tags (comma separated)"
-        value={tags}
-        onChangeText={setTags}
-        autoCapitalize="none"
-      />
-      <Chip
-        label={isFavourite ? "Favourite" : "Mark as favourite"}
-        selected={isFavourite}
-        onPress={() => setIsFavourite((v) => !v)}
-        accessibilityHint={
-          isFavourite ? "Double tap to remove favourite" : "Double tap to mark as favourite"
-        }
-      />
-      <Chip
-        label={includedInMemory ? "In Reading Memory" : "Add to Reading Memory"}
-        selected={includedInMemory}
-        onPress={() => setIncludedInMemory((v) => !v)}
-        accessibilityHint={
-          includedInMemory
-            ? "Double tap to remove from Reading Memory"
-            : "Double tap to include in Reading Memory"
-        }
-      />
-      <Text
-        style={[typography.caption, { color: colors.inkSubtle }]}
-        accessibilityRole="summary"
-      >
-        Reading Memory only revisits notes you saved. It never invents quotations from books.
-      </Text>
-      <Button label={saving ? "Saving…" : "Save note"} loading={saving} onPress={onSave} />
-      {isEdit ? <Button label="Delete note" variant="danger" onPress={confirmDelete} /> : null}
-    </ScrollView>
+        </View>
+        <View style={styles.row}>
+          <View style={{ width: 120 }}>
+            <TextField label="Page" value={page} onChangeText={setPage} keyboardType="number-pad" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <TextField
+              label="Tags"
+              hint="Comma separated"
+              value={tags}
+              onChangeText={setTags}
+              autoCapitalize="none"
+            />
+          </View>
+        </View>
+        <Surface tone="raised" padding={0}>
+          <ListRow
+            title="Favourite"
+            icon="star-outline"
+            iconTone="gilt"
+            switchValue={isFavourite}
+            onSwitchChange={setIsFavourite}
+          />
+          <ListRow
+            title="Reading Memory"
+            subtitle="Resurface this later"
+            icon="sparkles-outline"
+            divider
+            switchValue={includedInMemory}
+            onSwitchChange={setIncludedInMemory}
+          />
+        </Surface>
+        <AppText variant="caption" tone="subtle" accessibilityRole="summary">
+          Reading Memory only revisits notes you saved. It never invents quotations from books.
+        </AppText>
+        <Button label={saving ? "Saving…" : "Save note"} size="lg" loading={saving} onPress={onSave} />
+        {isEdit ? <Button label="Delete note" variant="danger" icon="trash-outline" onPress={confirmDelete} /> : null}
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
+const KIND_LABEL: Record<NoteKind, string> = { note: "Note", quote: "Quote", reflection: "Reflection" };
+
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  row: { flexDirection: "row", gap: 8 },
+  page: { borderWidth: StyleSheet.hairlineWidth, borderLeftWidth: 3 },
+  bodyInput: { minHeight: 160, textAlignVertical: "top", padding: 0 },
 });

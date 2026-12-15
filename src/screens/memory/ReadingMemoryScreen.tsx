@@ -1,7 +1,9 @@
 import React, { useCallback, useState } from "react";
-import { Alert, StyleSheet, Text, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated from "react-native-reanimated";
 import type { LibraryStackParamList } from "../../types/navigation";
 import type { ReviewQuality } from "../../domain/memory";
 import {
@@ -9,8 +11,15 @@ import {
   reviewMemoryNote,
   type MemoryCard,
 } from "../../services/memoryService";
-import { Button, EmptyState } from "../../components";
-import { useTheme } from "../../theme";
+import {
+  AppText,
+  Button,
+  EmptyState,
+  ProgressBar,
+  Skeleton,
+  Touchable,
+} from "../../components";
+import { ENTER_FADE, ENTER_RISE, useTheme } from "../../theme";
 import { successHaptic } from "../../utils/haptics";
 import { logger } from "../../utils/logger";
 
@@ -24,16 +33,17 @@ const QUALITIES: { label: string; value: ReviewQuality; hint: string }[] = [
 ];
 
 export function ReadingMemoryScreen({}: Props) {
-  const { colors, typography, spacing, radii } = useTheme();
+  const { colors, spacing, radii, reduceMotion } = useTheme();
+  const insets = useSafeAreaInsets();
   const [due, setDue] = useState<MemoryCard[]>([]);
   const [upcomingCount, setUpcomingCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [revealed, setRevealed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [reviewed, setReviewed] = useState(0);
 
   const load = useCallback(async () => {
     try {
-      setLoading(true);
       const queue = await loadMemoryQueue();
       setDue(queue.due);
       setUpcomingCount(queue.upcoming.length);
@@ -59,6 +69,7 @@ export function ReadingMemoryScreen({}: Props) {
     try {
       await reviewMemoryNote(current.note.id, quality);
       successHaptic();
+      setReviewed((n) => n + 1);
       await load();
     } catch (e) {
       Alert.alert("Error", "Could not save this review.");
@@ -70,17 +81,22 @@ export function ReadingMemoryScreen({}: Props) {
 
   if (loading) {
     return (
-      <View style={[styles.center, { backgroundColor: colors.paper }]}>
-        <Text style={{ color: colors.inkMuted }}>Preparing your reading memory…</Text>
+      <View
+        style={[styles.flex, { backgroundColor: colors.paper, padding: spacing.lg, gap: spacing.md }]}
+        accessibilityLabel="Preparing your reading memory"
+      >
+        <Skeleton width={140} height={14} />
+        <Skeleton height={220} radius={radii.xl} />
       </View>
     );
   }
 
   if (!current) {
     return (
-      <View style={[styles.container, { backgroundColor: colors.paper, padding: spacing.md }]}>
+      <View style={[styles.flex, { backgroundColor: colors.paper, padding: spacing.md }]}>
         <EmptyState
-          title="Nothing due today"
+          title={reviewed > 0 ? "All caught up" : "Nothing due today"}
+          art="sparkles-outline"
           body={
             upcomingCount > 0
               ? `You have ${upcomingCount} idea${upcomingCount === 1 ? "" : "s"} scheduled for later. Favourite quotations and reflections appear here using gentle spaced repetition.`
@@ -91,73 +107,138 @@ export function ReadingMemoryScreen({}: Props) {
     );
   }
 
-  return (
-    <View
-      style={[
-        styles.container,
-        { backgroundColor: colors.paper, padding: spacing.md, gap: spacing.md },
-      ]}
-    >
-      <Text
-        accessibilityRole="summary"
-        accessibilityLabel={`${due.length} due, ${upcomingCount} upcoming`}
-        style={[typography.caption, { color: colors.inkMuted }]}
-      >
-        {due.length} due · {upcomingCount} upcoming
-      </Text>
-      <Text style={[typography.title, { color: colors.ink }]} accessibilityRole="header">
-        {current.book?.title ?? "Your note"}
-      </Text>
-      <Text style={[typography.caption, { color: colors.accent }]}>
-        {current.note.kind}
-        {current.note.page != null ? ` · p.${current.note.page}` : ""}
-        {current.book?.author ? ` · ${current.book.author}` : ""}
-      </Text>
+  const total = due.length + reviewed;
+  const isQuote = current.note.kind === "quote";
 
-      <View
+  return (
+    <ScrollView
+      style={[styles.flex, { backgroundColor: colors.paper }]}
+      contentContainerStyle={{ padding: spacing.md + 4, paddingBottom: insets.bottom + spacing.xl, gap: spacing.lg }}
+    >
+      <View style={{ gap: spacing.xs }}>
+        <View style={styles.between}>
+          <AppText variant="eyebrow" tone="subtle">
+            Reading memory
+          </AppText>
+          <AppText
+            variant="caption"
+            tone="muted"
+            tabular
+            accessibilityRole="summary"
+            accessibilityLabel={`${due.length} due, ${upcomingCount} upcoming`}
+          >
+            {due.length} due · {upcomingCount} upcoming
+          </AppText>
+        </View>
+        <ProgressBar percent={total ? (reviewed / total) * 100 : 0} thickness={3} accessibilityLabel={`${reviewed} of ${total} reviewed`} />
+      </View>
+
+      {/* Keyed by note so each card enters on its own. */}
+      <Animated.View
+        key={current.note.id}
+        entering={reduceMotion ? undefined : ENTER_RISE}
         style={[
           styles.card,
           {
-            borderColor: colors.line,
-            backgroundColor: colors.paperElevated,
-            borderRadius: radii.lg,
-            padding: spacing.md,
+            backgroundColor: colors.night,
+            borderRadius: radii.xl,
+            padding: spacing.lg,
+            gap: spacing.md,
           },
         ]}
       >
-        {revealed ? (
-          <Text style={[typography.body, { color: colors.ink, lineHeight: 24 }]}>
-            {current.note.body}
-          </Text>
-        ) : (
-          <Text style={[typography.body, { color: colors.inkMuted }]}>
-            Try to recall this idea from your notes, then reveal it.
-          </Text>
-        )}
-      </View>
+        <View style={{ gap: 2 }}>
+          <AppText variant="eyebrow" tone="nightGilt">
+            {isQuote ? "Quotation" : current.note.kind === "reflection" ? "Reflection" : "Note"}
+            {current.note.page != null ? ` · p. ${current.note.page}` : ""}
+          </AppText>
+          <AppText variant="headline" tone="night" accessibilityRole="header">
+            {current.book?.title ?? "Your note"}
+          </AppText>
+          {current.book?.author ? (
+            <AppText variant="caption" tone="nightMuted">
+              {current.book.author}
+            </AppText>
+          ) : null}
+        </View>
+
+        <View style={[styles.reveal, { borderTopColor: colors.nightLine, paddingTop: spacing.md }]}>
+          {revealed ? (
+            <Animated.View entering={reduceMotion ? undefined : ENTER_FADE}>
+              <AppText variant={isQuote ? "quote" : "body"} tone="night">
+                {isQuote ? `“${current.note.body}”` : current.note.body}
+              </AppText>
+            </Animated.View>
+          ) : (
+            <Touchable
+              accessibilityRole="button"
+              accessibilityLabel="Reveal note"
+              accessibilityHint="Shows the saved note"
+              onPress={() => setRevealed(true)}
+              pressedScale={0.99}
+              style={[styles.hidden, { borderColor: colors.nightLine, borderRadius: radii.lg }]}
+            >
+              <AppText variant="body" tone="nightMuted" align="center">
+                Try to recall this idea, then tap to reveal it.
+              </AppText>
+            </Touchable>
+          )}
+        </View>
+      </Animated.View>
 
       {!revealed ? (
-        <Button label="Reveal note" onPress={() => setRevealed(true)} />
+        <Button label="Reveal note" icon="eye-outline" size="lg" onPress={() => setRevealed(true)} />
       ) : (
-        <View style={{ gap: spacing.sm }}>
-          <Text style={[typography.label, { color: colors.ink }]}>How well did you recall it?</Text>
-          {QUALITIES.map((q) => (
-            <Button
-              key={q.value}
-              label={`${q.label} — ${q.hint}`}
-              variant={q.value >= 4 ? "primary" : "secondary"}
-              loading={busy}
-              onPress={() => void onReview(q.value)}
-            />
-          ))}
-        </View>
+        <Animated.View entering={reduceMotion ? undefined : ENTER_FADE} style={{ gap: spacing.sm }}>
+          <AppText variant="label" tone="muted" align="center">
+            How well did you recall it?
+          </AppText>
+          <View style={styles.grid} accessibilityRole="radiogroup" accessibilityLabel="Recall quality">
+            {QUALITIES.map((q) => (
+              <Touchable
+                key={q.value}
+                accessibilityRole="button"
+                accessibilityLabel={`${q.label}: ${q.hint}`}
+                disabled={busy}
+                onPress={() => void onReview(q.value)}
+                style={[
+                  styles.quality,
+                  {
+                    backgroundColor: q.value >= 4 ? colors.accentSoft : colors.paperElevated,
+                    borderColor: q.value >= 4 ? colors.accentSoft : colors.line,
+                    borderRadius: radii.lg,
+                    padding: spacing.sm,
+                  },
+                ]}
+              >
+                <AppText variant="bodyStrong" tone={q.value >= 4 ? "accent" : "ink"}>
+                  {q.label}
+                </AppText>
+                <AppText variant="caption" tone="subtle">
+                  {q.hint}
+                </AppText>
+              </Touchable>
+            ))}
+          </View>
+        </Animated.View>
       )}
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  card: { borderWidth: StyleSheet.hairlineWidth, minHeight: 140, justifyContent: "center" },
+  flex: { flex: 1 },
+  between: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
+  card: { minHeight: 260 },
+  reveal: { borderTopWidth: StyleSheet.hairlineWidth, flex: 1, justifyContent: "center" },
+  hidden: {
+    borderWidth: 1,
+    borderStyle: "dashed",
+    minHeight: 120,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 16,
+  },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  quality: { flexBasis: "48%", flexGrow: 1, borderWidth: 1, gap: 2, minHeight: 64 },
 });

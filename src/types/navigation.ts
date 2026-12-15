@@ -14,7 +14,12 @@ export type PartialBookPrefill = {
 
 export type LibraryStackParamList = {
   LibraryHome: undefined;
-  BookDetails: { bookId: string };
+  /**
+   * `preview` lets the details screen draw its hero (cover, title, author)
+   * immediately — the cover flight needs a landing spot before the database
+   * read finishes.
+   */
+  BookDetails: { bookId: string; preview?: { title: string; author: string; coverUri?: string | null } };
   AddEditBook: { bookId?: string; prefill?: PartialBookPrefill } | undefined;
   UpdateProgress: { bookId: string };
   ReadingSession: { bookId: string; sessionId?: string };

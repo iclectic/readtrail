@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
-import { Alert, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { Alert, ScrollView, Share, StyleSheet, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { captureRef } from "react-native-view-shot";
@@ -14,7 +14,7 @@ import {
   buildAnnualReport,
   formatAnnualReportText,
 } from "../../domain/charts";
-import { BarChart, Button } from "../../components";
+import { AppText, BarChart, Button, ScreenHeader, SectionHeader, Skeleton } from "../../components";
 import { useTheme } from "../../theme";
 import { formatDuration } from "../../domain/analytics";
 import { logger } from "../../utils/logger";
@@ -22,7 +22,7 @@ import { successHaptic } from "../../utils/haptics";
 
 export function AnnualReportScreen() {
   const insets = useSafeAreaInsets();
-  const { colors, typography, spacing, radii } = useTheme();
+  const { colors, spacing, radii } = useTheme();
   const year = new Date().getFullYear();
   const cardRef = useRef<View>(null);
   const [report, setReport] = useState<ReturnType<typeof buildAnnualReport> | null>(
@@ -108,122 +108,124 @@ export function AnnualReportScreen() {
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.paper }}
       contentContainerStyle={{
-        paddingTop: insets.top + spacing.md,
-        paddingBottom: insets.bottom + spacing.md,
-        paddingHorizontal: spacing.md,
-        gap: spacing.md,
+        paddingTop: spacing.sm,
+        paddingBottom: insets.bottom + spacing.xl,
+        paddingHorizontal: spacing.md + 4,
+        gap: spacing.lg,
       }}
     >
-      <Text style={[typography.title, { color: colors.ink }]} accessibilityRole="header">
-        {year} reading year
-      </Text>
-      <Text style={[typography.body, { color: colors.inkMuted }]}>
-        A private summary calculated from your local reading history. Share only if you choose
-        to.
-      </Text>
+      <ScreenHeader
+        compact
+        eyebrow="Annual report"
+        title={`${year} reading year`}
+        subtitle="A private summary from your local history. Share only if you choose to."
+      />
 
       {report ? (
         <>
+          {/* The share card: what gets captured as an image. */}
           <View
             ref={cardRef}
             collapsable={false}
             style={[
               styles.shareCard,
-              {
-                backgroundColor: colors.paperElevated,
-                borderColor: colors.line,
-                borderRadius: radii.lg,
-                padding: spacing.lg,
-                gap: spacing.md,
-              },
+              { backgroundColor: colors.night, borderRadius: radii.xl, padding: spacing.lg, gap: spacing.lg },
             ]}
           >
-            <Text style={[typography.caption, { color: colors.accent, fontWeight: "700" }]}>
-              ReadTrail
-            </Text>
-            <Text style={[typography.title, { color: colors.ink }]}>
-              {report.year} in books
-            </Text>
-            <View style={styles.statRow}>
-              <ShareStat label="Finished" value={String(report.booksFinished)} />
-              <ShareStat label="Pages" value={String(report.pagesAdvanced)} />
+            <View style={styles.between}>
+              <AppText variant="eyebrow" tone="nightGilt">
+                ReadTrail
+              </AppText>
+              <AppText variant="eyebrow" tone="nightMuted">
+                Year in review
+              </AppText>
             </View>
-            <View style={styles.statRow}>
-              <ShareStat
-                label="Time"
-                value={formatDuration(report.readingMinutes * 60)}
-              />
-              <ShareStat label="Streak" value={`${report.longestStreak}d`} />
+            <View>
+              <AppText variant="hero" tone="nightGilt" tabular style={styles.bigNumber}>
+                {report.booksFinished}
+              </AppText>
+              <AppText variant="headline" tone="night">
+                {report.booksFinished === 1 ? "book" : "books"} finished in {report.year}
+              </AppText>
+            </View>
+            <View style={[styles.statGrid, { borderTopColor: colors.nightLine }]}>
+              <ShareStat label="Pages" value={report.pagesAdvanced.toLocaleString("en-GB")} />
+              <ShareStat label="Time" value={formatDuration(report.readingMinutes * 60)} />
+              <ShareStat label="Best streak" value={`${report.longestStreak} days`} />
             </View>
             {report.topAuthors[0] ? (
-              <Text style={[typography.body, { color: colors.inkMuted }]}>
-                Top author: {report.topAuthors[0].author}
-              </Text>
+              <AppText variant="quote" tone="night">
+                Most often in the company of {report.topAuthors[0].author}.
+              </AppText>
             ) : null}
           </View>
 
-          <View
-            style={[
-              styles.card,
-              {
-                borderColor: colors.line,
-                backgroundColor: colors.paperElevated,
-                borderRadius: radii.lg,
-                padding: spacing.md,
-              },
-            ]}
-          >
-            <BarChart
-              title="Pages by month"
-              items={chartItems}
-              valueSuffix=" pages"
-            />
+          <View style={styles.row}>
+            <View style={{ flex: 1 }}>
+              <Button label="Share image" icon="image-outline" loading={sharingImage} onPress={onShareImage} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button label="Share text" icon="share-outline" variant="secondary" onPress={onShareText} />
+            </View>
+          </View>
+
+          <View style={{ gap: spacing.sm }}>
+            <SectionHeader title="Pages by month" serif />
+            <BarChart title="Pages by month" items={chartItems} valueSuffix=" pages" />
           </View>
 
           {report.topAuthors.length > 0 ? (
-            <View
-              style={[
-                styles.card,
-                {
-                  borderColor: colors.line,
-                  backgroundColor: colors.paperElevated,
-                  borderRadius: radii.lg,
-                  padding: spacing.md,
-                  gap: 6,
-                },
-              ]}
-            >
-              <Text style={[typography.subtitle, { color: colors.ink }]}>Top authors</Text>
-              {report.topAuthors.map((row) => (
-                <Text key={row.author} style={[typography.body, { color: colors.inkMuted }]}>
-                  {row.author} · {row.count}
-                </Text>
+            <View style={{ gap: spacing.xs }}>
+              <SectionHeader title="Top authors" serif />
+              {report.topAuthors.map((row, i) => (
+                <View
+                  key={row.author}
+                  style={[styles.author, { borderBottomColor: colors.line }]}
+                  accessible
+                  accessibilityLabel={`${i + 1}. ${row.author}, ${row.count}`}
+                >
+                  <AppText variant="numeral" tone="gilt" tabular style={{ width: 36 }}>
+                    {i + 1}
+                  </AppText>
+                  <AppText variant="body" style={{ flex: 1 }} numberOfLines={1}>
+                    {row.author}
+                  </AppText>
+                  <AppText variant="label" tone="subtle" tabular>
+                    {row.count}
+                  </AppText>
+                </View>
               ))}
             </View>
           ) : null}
-
-          <Button label="Share image" loading={sharingImage} onPress={onShareImage} />
-          <Button label="Share text summary" variant="secondary" onPress={onShareText} />
         </>
       ) : (
-        <Text style={{ color: colors.inkMuted }}>Loading your year…</Text>
+        <View style={{ gap: spacing.md }} accessibilityLabel="Loading your year">
+          <Skeleton height={300} radius={radii.xl} />
+          <Skeleton height={140} radius={radii.lg} />
+        </View>
       )}
     </ScrollView>
   );
 }
 
 function ShareStat({ label, value }: { label: string; value: string }) {
-  const { colors, typography } = useTheme();
   return (
-    <View style={{ flex: 1 }} accessible accessibilityLabel={`${label}: ${value}`}>
-      <Text style={[typography.title, { color: colors.ink }]}>{value}</Text>
-      <Text style={[typography.caption, { color: colors.inkMuted }]}>{label}</Text>
+    <View style={{ flex: 1, gap: 2 }} accessible accessibilityLabel={`${label}: ${value}`}>
+      <AppText variant="subtitle" tone="night" tabular numberOfLines={1} adjustsFontSizeToFit>
+        {value}
+      </AppText>
+      <AppText variant="caption" tone="nightMuted">
+        {label}
+      </AppText>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: StyleSheet.hairlineWidth },
-  shareCard: { borderWidth: StyleSheet.hairlineWidth },
-  statRow: { flexDirection: "row", gap: 12 },
+  shareCard: {},
+  between: { flexDirection: "row", justifyContent: "space-between" },
+  bigNumber: { fontSize: 88, lineHeight: 92 },
+  statGrid: { flexDirection: "row", gap: 12, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 16 },
+  row: { flexDirection: "row", gap: 8 },
+  author: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
 });
