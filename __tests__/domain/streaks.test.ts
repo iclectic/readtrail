@@ -37,3 +37,32 @@ describe("streaks", () => {
     expect(Object.values(cal).reduce((a, b) => a + b, 0)).toBe(3);
   });
 });
+
+describe("activityGrid", () => {
+  const { activityGrid } = require("../../src/domain/streaks") as typeof import("../../src/domain/streaks");
+  // Wednesday 15 Jan 2025, local time.
+  const now = new Date(2025, 0, 15, 12);
+
+  it("builds Monday-first columns ending in the current week", () => {
+    const grid = activityGrid([], 4, now);
+    expect(grid).toHaveLength(4);
+    expect(grid[3]![0]!.key).toBe("2025-01-13");
+    expect(grid[3]![2]!.key).toBe("2025-01-15");
+    expect(grid[3]![3]!.inRange).toBe(false);
+    expect(grid[0]![0]!.key).toBe("2024-12-23");
+  });
+
+  it("scales levels to the busiest day and ignores the future", () => {
+    const stamp = (d: number, h = 9) => new Date(2025, 0, d, h).toISOString();
+    const grid = activityGrid(
+      [stamp(14), stamp(14, 10), stamp(14, 11), stamp(14, 12), stamp(13), stamp(20)],
+      1,
+      now
+    );
+    const week = grid[0]!;
+    expect(week[1]!.count).toBe(4);
+    expect(week[1]!.level).toBe(4);
+    expect(week[0]!.level).toBe(1);
+    expect(week[6]!.count).toBe(0);
+  });
+});

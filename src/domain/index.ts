@@ -10,3 +10,4 @@ export * from "./charts";
 export * from "./csv";
 export * from "./tags";
 export * from "./backupReminder";
+export * from "./milestones";

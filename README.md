@@ -20,6 +20,7 @@ It helps you build a personal library, track progress and sessions, keep a readi
 
 - Expo SDK 54 · React Native · TypeScript
 - React Navigation (tabs + native stack)
+- Reanimated 4 (UI-thread motion) · react-native-svg (progress rings) · Instrument Serif via expo-font
 - SQLite via `expo-sqlite` with versioned migrations
 - Jest unit + SQLite integration tests · ESLint · GitHub Actions CI
 
@@ -58,7 +59,7 @@ npm run preflight
 - `src/domain/` — pure business rules (progress, streaks, goals, analytics, backup reminder)
 - `src/db/` — SQLite, migrations, repositories
 - `src/services/` — progress/session/backup/metadata/recommendations
-- `src/theme/` · `src/components/` — design system
+- `src/theme/` · `src/components/` — design system ("Paper & Ink"); see `docs/design/DESIGN_SYSTEM.md`
 - `src/screens/` — Library, Discover, Goals, Stats, Settings, Notes, Onboarding
 - `docs/` — architecture, launch runbook, store listing, release checklist, progress
 - `CHANGELOG.md` — release notes for the 1.0 candidate

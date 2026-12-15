@@ -5,8 +5,6 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Switch,
-  Text,
   View,
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
@@ -24,7 +22,16 @@ import {
 import { exportLibraryCsv, importLibraryCsv } from "../../services/csvService";
 import { exportNotesMarkdown } from "../../services/notesExportService";
 import { trackEvent } from "../../services/analyticsEvents";
-import { AppText, Button, Chip, TextField } from "../../components";
+import {
+  AppText,
+  Button,
+  ListRow,
+  ScreenHeader,
+  SegmentedControl,
+  Surface,
+  TextField,
+  useFeedback,
+} from "../../components";
 import { useTheme } from "../../theme";
 import { useAppSettings } from "../../context/AppSettingsContext";
 import { syncReminderSchedule } from "../../services/reminderService";
@@ -48,8 +55,9 @@ export function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const navigation =
     useNavigation<NativeStackNavigationProp<SettingsStackParamList>>();
-  const { colors, typography, spacing } = useTheme();
+  const { colors, spacing, radii } = useTheme();
   const { settings, save } = useAppSettings();
+  const { toast } = useFeedback();
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -75,6 +83,7 @@ export function SettingsScreen() {
       await markBackupCompleted();
       await trackEvent("export_completed", { format: "json" });
       successHaptic();
+      toast("Backup exported");
     } catch (e) {
       logger.error("[settings] export failed", e);
       Alert.alert(
@@ -117,9 +126,8 @@ export function SettingsScreen() {
       const result = await importLibraryCsv(raw, "skip_existing");
       await trackEvent("import_completed", { format: "csv", imported: result.imported });
       successHaptic();
-      Alert.alert(
-        "CSV import complete",
-        `Imported ${result.imported} book${result.imported === 1 ? "" : "s"}; skipped ${result.skipped} existing.`
+      toast(
+        `Imported ${result.imported} book${result.imported === 1 ? "" : "s"}; skipped ${result.skipped} existing`
       );
     } catch (e) {
       Alert.alert(
@@ -178,9 +186,8 @@ export function SettingsScreen() {
                   books: result.books,
                 });
                 successHaptic();
-                Alert.alert(
-                  "Import complete",
-                  `Restored ${result.books} books, ${result.progressEntries} progress entries, ${result.notes} notes and ${result.sessions} sessions.`
+                toast(
+                  `Restored ${result.books} books, ${result.progressEntries} entries, ${result.notes} notes and ${result.sessions} sessions`
                 );
               } catch (e) {
                 logger.error("[settings] import failed", e);
@@ -222,7 +229,7 @@ export function SettingsScreen() {
       setClearing(true);
       await clearAllData();
       successHaptic();
-      Alert.alert("Done", "All your local data has been deleted.");
+      toast("All local data deleted");
     } catch (e) {
       logger.error("[settings] clear data failed", e);
       Alert.alert("Error", "Could not clear your data.");
@@ -282,9 +289,8 @@ export function SettingsScreen() {
     if (enabled) {
       await trackEvent("reminder_enabled");
       successHaptic();
-      Alert.alert(
-        "Daily reminder on",
-        `You will get a gentle prompt around ${String(next.dailyReminderHour).padStart(2, "0")}:${String(next.dailyReminderMinute).padStart(2, "0")} each day. Turn it off anytime.`
+      toast(
+        `Reminder on · around ${String(next.dailyReminderHour).padStart(2, "0")}:${String(next.dailyReminderMinute).padStart(2, "0")} each day`
       );
     }
   }
@@ -312,150 +318,124 @@ export function SettingsScreen() {
       }
     }
     successHaptic();
+    toast("Reminder time saved");
   }
+
+  const themeValue = settings?.theme ?? "system";
 
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.paper }}
       contentContainerStyle={{
-        paddingTop: insets.top + spacing.md,
-        paddingBottom: insets.bottom + spacing.md,
-        paddingHorizontal: spacing.md,
-        gap: spacing.sm,
+        paddingBottom: insets.bottom + spacing.xxl,
+        paddingHorizontal: spacing.md + 4,
+        gap: spacing.lg,
       }}
+      keyboardShouldPersistTaps="handled"
     >
-      <Text style={[typography.title, { color: colors.ink }]} accessibilityRole="header">
-        Settings
-      </Text>
+      <ScreenHeader inset eyebrow={`ReadTrail ${appVersionText}`} title="Settings" />
 
-      <Card title="Appearance">
-        <Text style={[typography.body, { color: colors.inkMuted }]}>
-          Choose light, dark, or follow the system setting.
-        </Text>
+      {showBackupReminder ? (
         <View
-          style={styles.row}
-          accessibilityRole="radiogroup"
-          accessibilityLabel={`Theme, ${settings?.theme ?? "system"} selected`}
+          style={[styles.reminder, { backgroundColor: colors.giltSoft, borderRadius: radii.lg, padding: spacing.md, gap: spacing.sm }]}
+          accessibilityRole="summary"
         >
-          {(["system", "light", "dark"] as const).map((theme) => (
-            <Chip
-              key={theme}
-              label={theme[0]!.toUpperCase() + theme.slice(1)}
-              selected={(settings?.theme ?? "system") === theme}
-              onPress={() => void setTheme(theme)}
-            />
-          ))}
+          <AppText variant="eyebrow" tone="gilt">
+            Backup reminder
+          </AppText>
+          <AppText variant="body">{backupReminderCopy(settings?.lastBackupAt)}</AppText>
+          <Button label="Export JSON now" icon="download-outline" variant="secondary" size="sm" block={false} loading={exporting} onPress={onExport} />
         </View>
-      </Card>
+      ) : null}
 
-      <Card title="Habits">
-        <RowSwitch
-          label="Streak tracking"
-          value={settings?.streakTrackingEnabled ?? true}
-          onValueChange={(value) => void save({ streakTrackingEnabled: value })}
+      <Group title="Appearance">
+        <View style={{ padding: spacing.md, gap: spacing.sm }}>
+          <SegmentedControl
+            accessibilityLabel="Theme"
+            value={themeValue}
+            onChange={(theme) => void setTheme(theme)}
+            segments={[
+              { value: "system", label: "System" },
+              { value: "light", label: "Light" },
+              { value: "dark", label: "Dark" },
+            ]}
+          />
+        </View>
+        <ListRow
+          title="Reduce motion"
+          subtitle="Swap movement for simple fades"
+          icon="accessibility-outline"
+          divider
+          switchValue={settings?.reduceMotion ?? false}
+          onSwitchChange={(value) => void save({ reduceMotion: value })}
         />
-        <RowSwitch
-          label="Daily reminder"
-          value={settings?.dailyReminderEnabled ?? false}
-          onValueChange={(value) => void setDailyReminder(value)}
+      </Group>
+
+      <Group
+        title="Habits"
+        footer="Optional local notifications only. ReadTrail asks for permission when you enable reminders, and you can turn them off here at any time."
+      >
+        <ListRow
+          title="Streak tracking"
+          icon="flame-outline"
+          iconTone="gilt"
+          switchValue={settings?.streakTrackingEnabled ?? true}
+          onSwitchChange={(value) => void save({ streakTrackingEnabled: value })}
         />
-        <Text style={[typography.caption, { color: colors.inkSubtle }]}>
-          Optional local notifications only. ReadTrail asks for permission when you enable
-          reminders, and you can disable them here at any time.
-        </Text>
+        <ListRow
+          title="Daily reminder"
+          icon="notifications-outline"
+          divider
+          switchValue={settings?.dailyReminderEnabled ?? false}
+          onSwitchChange={(value) => void setDailyReminder(value)}
+        />
         <ReminderTimeEditor
           hour={settings?.dailyReminderHour ?? 20}
           minute={settings?.dailyReminderMinute ?? 0}
           onSave={saveReminderTime}
         />
-        <RowSwitch
-          label="Reduce motion"
-          value={settings?.reduceMotion ?? false}
-          onValueChange={(value) => void save({ reduceMotion: value })}
-        />
-      </Card>
+      </Group>
 
-      {showBackupReminder ? (
-        <Card title="Backup reminder">
-          <AppText style={[typography.body, { color: colors.inkMuted }]}>
-            {backupReminderCopy(settings?.lastBackupAt)}
-          </AppText>
-          <Button
-            label="Export JSON now"
-            variant="secondary"
-            loading={exporting}
-            onPress={onExport}
-          />
-        </Card>
-      ) : null}
+      <Group
+        title="Backup and restore"
+        footer={
+          settings?.lastBackupAt
+            ? `Last backup ${new Date(settings.lastBackupAt).toLocaleString("en-GB")}. Import restores data you previously exported.`
+            : "Export a full JSON backup, a CSV library sheet, or Markdown notes. Import restores data you previously exported."
+        }
+      >
+        <ListRow title="Export JSON backup" icon="download-outline" loading={exporting} onPress={() => void onExport()} />
+        <ListRow title="Import JSON backup" icon="push-outline" divider loading={importing} onPress={() => void onImport()} />
+        <ListRow title="Export CSV" icon="grid-outline" divider loading={csvBusy} onPress={() => void onExportCsv()} />
+        <ListRow title="Import CSV" icon="document-attach-outline" divider onPress={() => void onImportCsv()} />
+        <ListRow title="Export notes" subtitle="Markdown" icon="reader-outline" divider loading={notesBusy} onPress={() => void onExportNotes()} />
+      </Group>
 
-      <Card title="Backup and restore">
-        <Text style={[typography.body, { color: colors.inkMuted }]}>
-          Export a full JSON backup, CSV library sheet, or Markdown notes. Import restores
-          data you previously exported.
-        </Text>
-        {settings?.lastBackupAt ? (
-          <Text style={[typography.caption, { color: colors.inkSubtle }]}>
-            Last backup: {new Date(settings.lastBackupAt).toLocaleString("en-GB")}
-          </Text>
+      <Group
+        title="Privacy"
+        footer="Your reading data stays on this device unless you export it. Catalogue search is optional and only runs when you request it. ReadTrail does not require an account for offline use."
+      >
+        <ListRow title="Privacy notice" icon="shield-checkmark-outline" onPress={() => navigation.navigate("Privacy")} />
+        {privacyPolicyUrl() ? (
+          <ListRow title="Privacy policy online" icon="open-outline" divider onPress={handleOpenPrivacyUrl} />
         ) : null}
-        <Button
-          label={exporting ? "Exporting…" : "Export JSON"}
-          loading={exporting}
-          onPress={onExport}
-        />
-        <Button
-          label={importing ? "Importing…" : "Import JSON"}
-          variant="secondary"
-          loading={importing}
-          onPress={onImport}
-        />
-        <Button
-          label={csvBusy ? "Working…" : "Export CSV"}
-          variant="secondary"
-          loading={csvBusy}
-          onPress={onExportCsv}
-        />
-        <Button
-          label="Import CSV"
-          variant="secondary"
-          loading={csvBusy}
-          onPress={onImportCsv}
-        />
-        <Button
-          label={notesBusy ? "Exporting…" : "Export notes (Markdown)"}
-          variant="ghost"
-          loading={notesBusy}
-          onPress={onExportNotes}
-        />
-      </Card>
+      </Group>
 
-      <Card title="Danger zone">
-        <Button
-          label={clearing ? "Clearing…" : "Clear all data"}
-          variant="danger"
-          loading={clearing}
-          onPress={confirmClearData}
-        />
-      </Card>
-
-      <Card title="About">
-        <Text style={[typography.body, { color: colors.inkMuted }]}>
-          Version {appVersionText}
-        </Text>
-        <Button label="Send feedback" variant="secondary" onPress={handleContact} />
-        <Button label="Rate ReadTrail" variant="ghost" onPress={handleRateApp} />
-      </Card>
+      <Group title="About">
+        <ListRow title="Version" icon="information-circle-outline" value={appVersionText} />
+        <ListRow title="Send feedback" icon="mail-outline" divider onPress={handleContact} />
+        <ListRow title="Rate ReadTrail" icon="star-outline" iconTone="gilt" divider onPress={handleRateApp} />
+      </Group>
 
       {__DEV__ ? (
-        <Card title="Developer">
-          <Text style={[typography.caption, { color: colors.inkSubtle }]}>
-            Loads a rich sample library for store screenshots. Only available in development
-            builds. Clear data first if the library is not empty and you want a clean demo set.
-          </Text>
-          <Button
-            label="Load screenshot demo library"
-            variant="secondary"
+        <Group
+          title="Developer"
+          footer="Loads a rich sample library for store screenshots. Only available in development builds. Clear data first if the library is not empty."
+        >
+          <ListRow
+            title="Load screenshot demo library"
+            icon="construct-outline"
+            iconTone="ink"
             onPress={() => {
               Alert.alert(
                 "Load demo library?",
@@ -476,7 +456,7 @@ export function SettingsScreen() {
                             return;
                           }
                           successHaptic();
-                          Alert.alert("Demo library ready", "Capture screenshots from Library, Stats and Notes.");
+                          toast("Demo library ready");
                         } catch (e) {
                           Alert.alert(
                             "Seed failed",
@@ -490,79 +470,38 @@ export function SettingsScreen() {
               );
             }}
           />
-        </Card>
+        </Group>
       ) : null}
 
-      <Card title="Privacy">
-        <Text style={[typography.body, { color: colors.inkMuted }]}>
-          Your reading data stays on this device unless you export it. Catalogue search is
-          optional and only runs when you request it. ReadTrail does not require an account
-          for offline use.
-        </Text>
-        <Button
-          label="Read privacy notice"
-          variant="secondary"
-          onPress={() => navigation.navigate("Privacy")}
+      <Group title="Danger zone">
+        <ListRow
+          title={clearing ? "Clearing…" : "Clear all data"}
+          icon="trash-outline"
+          destructive
+          loading={clearing}
+          onPress={confirmClearData}
+          accessibilityHint="Deletes every book, note and goal on this device"
         />
-        {privacyPolicyUrl() ? (
-          <Button
-            label="Open privacy policy online"
-            variant="ghost"
-            onPress={handleOpenPrivacyUrl}
-          />
-        ) : null}
-      </Card>
+      </Group>
     </ScrollView>
   );
 }
 
-function Card({ title, children }: { title: string; children: React.ReactNode }) {
-  const { colors, typography, radii, spacing } = useTheme();
+function Group({ title, footer, children }: { title: string; footer?: string; children: React.ReactNode }) {
+  const { spacing } = useTheme();
   return (
-    <View
-      accessibilityLabel={title}
-      style={[
-        styles.card,
-        {
-          borderColor: colors.line,
-          backgroundColor: colors.paperElevated,
-          borderRadius: radii.lg,
-          padding: spacing.md,
-          gap: spacing.sm,
-        },
-      ]}
-    >
-      <Text style={[typography.subtitle, { color: colors.ink }]} accessibilityRole="header">
+    <View style={{ gap: spacing.xs }}>
+      <AppText variant="eyebrow" tone="subtle" accessibilityRole="header" style={{ paddingHorizontal: 4 }}>
         {title}
-      </Text>
-      {children}
-    </View>
-  );
-}
-
-function RowSwitch({
-  label,
-  value,
-  onValueChange,
-}: {
-  label: string;
-  value: boolean;
-  onValueChange: (value: boolean) => void;
-}) {
-  const { colors, typography } = useTheme();
-  return (
-    <View style={styles.switchRow} accessible={false}>
-      <Text style={[typography.body, { color: colors.ink, flex: 1 }]} accessible={false}>
-        {label}
-      </Text>
-      <Switch
-        value={value}
-        onValueChange={onValueChange}
-        accessibilityRole="switch"
-        accessibilityLabel={label}
-        accessibilityState={{ checked: value }}
-        trackColor={{ true: colors.accent, false: colors.line }}
-      />
+      </AppText>
+      <Surface tone="raised" padding={0}>
+        {children}
+      </Surface>
+      {footer ? (
+        <AppText variant="caption" tone="subtle" style={{ paddingHorizontal: 4 }}>
+          {footer}
+        </AppText>
+      ) : null}
     </View>
   );
 }
@@ -576,26 +515,43 @@ function ReminderTimeEditor({
   minute: number;
   onSave: (hour: string, minute: string) => Promise<void>;
 }) {
+  const { colors, spacing } = useTheme();
   const [hourText, setHourText] = useState(String(hour));
   const [minuteText, setMinuteText] = useState(String(minute).padStart(2, "0"));
+  const dirty = Number(hourText) !== hour || Number(minuteText) !== minute;
 
   return (
-    <View style={{ gap: 8 }}>
-      <TextField
-        label="Reminder hour (0–23)"
-        value={hourText}
-        onChangeText={setHourText}
-        keyboardType="number-pad"
-      />
-      <TextField
-        label="Reminder minute (0–59)"
-        value={minuteText}
-        onChangeText={setMinuteText}
-        keyboardType="number-pad"
-      />
+    <View style={[styles.time, { borderTopColor: colors.line, padding: spacing.md, gap: spacing.sm }]}>
+      <View style={styles.timeRow}>
+        <View style={{ flex: 1 }}>
+          <TextField
+            label="Hour (0–23)"
+            accessibilityLabel="Reminder hour, 0 to 23"
+            value={hourText}
+            onChangeText={setHourText}
+            keyboardType="number-pad"
+            maxLength={2}
+          />
+        </View>
+        <AppText variant="title" tone="subtle" style={styles.colon}>
+          :
+        </AppText>
+        <View style={{ flex: 1 }}>
+          <TextField
+            label="Minute (0–59)"
+            accessibilityLabel="Reminder minute, 0 to 59"
+            value={minuteText}
+            onChangeText={setMinuteText}
+            keyboardType="number-pad"
+            maxLength={2}
+          />
+        </View>
+      </View>
       <Button
         label="Save reminder time"
-        variant="secondary"
+        variant={dirty ? "primary" : "secondary"}
+        size="sm"
+        disabled={!dirty}
         onPress={() => void onSave(hourText, minuteText)}
       />
     </View>
@@ -603,12 +559,8 @@ function ReminderTimeEditor({
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: StyleSheet.hairlineWidth },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  switchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-  },
+  reminder: {},
+  time: { borderTopWidth: StyleSheet.hairlineWidth },
+  timeRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  colon: { paddingBottom: 12 },
 });

@@ -2,26 +2,34 @@ import React from "react";
 import { NavigationContainer, DefaultTheme, DarkTheme } from "@react-navigation/native";
 import { RootTabs } from "./RootTabs";
 import { useTheme } from "../theme";
+import { BookCover, CoverFlightProvider } from "../components";
 
 export function AppNavigation() {
   const { scheme, colors } = useTheme();
 
+  const base = scheme === "dark" ? DarkTheme : DefaultTheme;
   const navTheme = {
-    ...(scheme === "dark" ? DarkTheme : DefaultTheme),
+    ...base,
     colors: {
-      ...(scheme === "dark" ? DarkTheme.colors : DefaultTheme.colors),
+      ...base.colors,
       primary: colors.accent,
       background: colors.paper,
-      card: colors.paperElevated,
+      card: colors.paper,
       text: colors.ink,
       border: colors.line,
-      notification: colors.accent,
+      notification: colors.gilt,
     },
   };
 
   return (
-    <NavigationContainer theme={navTheme}>
-      <RootTabs />
-    </NavigationContainer>
+    <CoverFlightProvider
+      renderCover={(cover) => (
+        <BookCover uri={cover.uri} title={cover.title} author={cover.author} size="xl" elevated />
+      )}
+    >
+      <NavigationContainer theme={navTheme}>
+        <RootTabs />
+      </NavigationContainer>
+    </CoverFlightProvider>
   );
 }

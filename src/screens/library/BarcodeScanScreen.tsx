@@ -1,10 +1,12 @@
 import React, { useCallback, useState } from "react";
-import { Alert, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated from "react-native-reanimated";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { LibraryStackParamList } from "../../types/navigation";
 import { lookupBookByIsbn } from "../../services/metadata";
-import { Button } from "../../components";
+import { AppText, Button, EmptyState, IconButton } from "../../components";
 import { useTheme } from "../../theme";
 import { successHaptic } from "../../utils/haptics";
 import { logger } from "../../utils/logger";
@@ -17,7 +19,8 @@ function looksLikeIsbn(value: string): boolean {
 }
 
 export function BarcodeScanScreen({ navigation }: Props) {
-  const { colors, typography, spacing } = useTheme();
+  const { colors, spacing, radii, reduceMotion } = useTheme();
+  const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const [busy, setBusy] = useState(false);
   const [torch, setTorch] = useState(false);
@@ -94,44 +97,32 @@ export function BarcodeScanScreen({ navigation }: Props) {
         accessibilityRole="progressbar"
         accessibilityLabel="Checking camera permission"
       >
-        <Text style={{ color: colors.inkMuted }}>Checking camera permission…</Text>
+        <AppText variant="body" tone="muted">
+          Checking camera permission…
+        </AppText>
       </View>
     );
   }
 
   if (!permission.granted) {
     return (
-      <View
-        style={[
-          styles.center,
-          { backgroundColor: colors.paper, padding: spacing.lg, gap: spacing.md },
-        ]}
-      >
-        <Text
-          style={[typography.title, { color: colors.ink, textAlign: "center" }]}
-          accessibilityRole="header"
-        >
-          Camera access
-        </Text>
-        <Text style={[typography.body, { color: colors.inkMuted, textAlign: "center" }]}>
-          ReadTrail uses the camera only to scan ISBN barcodes on physical books. Nothing is
-          uploaded except the optional catalogue lookup you already use when entering an ISBN.
-        </Text>
-        <Button label="Allow camera" onPress={() => void requestPermission()} />
-        <Button
-          label="Enter ISBN manually"
-          variant="ghost"
-          onPress={() => navigation.replace("AddEditBook")}
+      <View style={[styles.flex, { backgroundColor: colors.paper, paddingTop: insets.top + 56 }]}>
+        <EmptyState
+          art="scan-outline"
+          title="Camera access"
+          body="ReadTrail uses the camera only to scan ISBN barcodes on physical books. Nothing is uploaded except the optional catalogue lookup you already use when entering an ISBN."
+          actionLabel="Allow camera"
+          onAction={() => void requestPermission()}
         />
+        <View style={{ paddingHorizontal: spacing.lg, paddingBottom: insets.bottom + spacing.lg }}>
+          <Button label="Enter ISBN manually" variant="ghost" onPress={() => navigation.replace("AddEditBook")} />
+        </View>
       </View>
     );
   }
 
   return (
-    <View
-      style={{ flex: 1, backgroundColor: "#000" }}
-      accessibilityLabel="ISBN barcode scanner"
-    >
+    <View style={[styles.flex, { backgroundColor: "#000" }]} accessibilityLabel="ISBN barcode scanner">
       <CameraView
         style={StyleSheet.absoluteFill}
         facing="back"
@@ -143,56 +134,85 @@ export function BarcodeScanScreen({ navigation }: Props) {
         accessible
         accessibilityLabel="Camera viewfinder for ISBN barcodes"
       />
-      <View style={[styles.overlay, { padding: spacing.md, gap: spacing.sm }]}>
-        <Text
-          style={[typography.bodyStrong, { color: "#fff", textAlign: "center" }]}
-          accessibilityRole="header"
-        >
+      <View style={[styles.overlay, { paddingTop: insets.top + 64, paddingBottom: insets.bottom + spacing.lg, paddingHorizontal: spacing.lg }]}>
+        <AppText variant="subtitle" align="center" style={styles.white} accessibilityRole="header">
           Align the ISBN barcode inside the frame
-        </Text>
-        <View
-          style={styles.frame}
-          accessible
-          accessibilityLabel="Barcode alignment frame"
-        />
-        <Button
-          label={torch ? "Torch off" : "Torch on"}
-          variant="secondary"
-          onPress={() => setTorch((v) => !v)}
-        />
-        <Button
-          label="Enter ISBN manually"
-          variant="ghost"
-          onPress={() => navigation.replace("AddEditBook")}
-        />
-        {busy ? (
-          <Text
-            style={{ color: "#fff", textAlign: "center" }}
-            accessibilityLiveRegion="polite"
-            accessibilityLabel="Looking up ISBN"
-          >
-            Looking up ISBN…
-          </Text>
-        ) : null}
+        </AppText>
+
+        <View style={styles.frame} accessible accessibilityLabel="Barcode alignment frame">
+          <View style={[styles.corner, styles.tl]} />
+          <View style={[styles.corner, styles.tr]} />
+          <View style={[styles.corner, styles.bl]} />
+          <View style={[styles.corner, styles.br]} />
+          {busy ? (
+            <View style={[styles.busy, { borderRadius: radii.md }]} accessibilityLiveRegion="polite" accessibilityLabel="Looking up ISBN">
+              <ActivityIndicator color="#fff" />
+              <AppText variant="label" style={styles.white}>
+                Looking up ISBN…
+              </AppText>
+            </View>
+          ) : (
+            <Animated.View
+              style={[
+                styles.scanLine,
+                { backgroundColor: colors.nightGilt },
+                reduceMotion
+                  ? { top: FRAME_HEIGHT / 2 }
+                  : {
+                      animationName: SCAN,
+                      animationDuration: 1600,
+                      animationIterationCount: "infinite",
+                      animationDirection: "alternate",
+                      animationTimingFunction: "ease-in-out",
+                    },
+              ]}
+            />
+          )}
+        </View>
+
+        <View style={styles.controls}>
+          <IconButton
+            icon={torch ? "flashlight" : "flashlight-outline"}
+            label={torch ? "Torch off" : "Torch on"}
+            variant="night"
+            size={52}
+            onPress={() => setTorch((v) => !v)}
+            accessibilityState={{ selected: torch }}
+          />
+          <View style={{ flex: 1 }}>
+            <Button label="Enter ISBN manually" variant="night" onPress={() => navigation.replace("AddEditBook")} />
+          </View>
+        </View>
       </View>
     </View>
   );
 }
 
+const FRAME_HEIGHT = 160;
+const SCAN = {
+  from: { transform: [{ translateY: 12 }] },
+  to: { transform: [{ translateY: FRAME_HEIGHT - 14 }] },
+};
+const CORNER = 28;
+
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  overlay: {
-    flex: 1,
-    justifyContent: "flex-end",
-    backgroundColor: "rgba(0,0,0,0.25)",
+  white: { color: "#FFFFFF" },
+  overlay: { flex: 1, justifyContent: "space-between", backgroundColor: "rgba(0,0,0,0.35)" },
+  frame: { alignSelf: "center", width: "86%", height: FRAME_HEIGHT },
+  corner: { position: "absolute", width: CORNER, height: CORNER, borderColor: "#FFFFFF" },
+  tl: { top: 0, left: 0, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: 14 },
+  tr: { top: 0, right: 0, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: 14 },
+  bl: { bottom: 0, left: 0, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: 14 },
+  br: { bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: 14 },
+  scanLine: { position: "absolute", left: 16, right: 16, height: 2, borderRadius: 1, opacity: 0.9 },
+  busy: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: "rgba(0,0,0,0.45)",
   },
-  frame: {
-    alignSelf: "center",
-    width: "80%",
-    height: 140,
-    borderWidth: 2,
-    borderColor: "#fff",
-    borderRadius: 12,
-    marginBottom: 24,
-  },
+  controls: { flexDirection: "row", alignItems: "center", gap: 12 },
 });

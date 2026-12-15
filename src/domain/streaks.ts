@@ -96,3 +96,54 @@ export function readingCalendar(
   }
   return counts;
 }
+
+export type HeatDay = {
+  key: string;
+  count: number;
+  /** 0 (none) … 4 (busiest), for colour steps. */
+  level: number;
+  /** False for days after `now` in the last week. */
+  inRange: boolean;
+};
+
+/**
+ * Activity grid for the "trail" heatmap: `weeks` columns of Monday→Sunday,
+ * ending with the week that contains `now`. Levels are relative to the
+ * busiest day in range so a light reader's grid still has contrast.
+ */
+export function activityGrid(
+  timestamps: string[],
+  weeks: number,
+  now: Date = new Date()
+): HeatDay[][] {
+  const counts: Record<string, number> = {};
+  for (const ts of timestamps) {
+    const d = new Date(ts);
+    if (Number.isNaN(d.getTime())) continue;
+    const key = toDayKey(d);
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  const today = toDayKey(now);
+  const weekday = (now.getDay() + 6) % 7; // Monday = 0
+  const start = addDays(today, -weekday - (weeks - 1) * 7);
+
+  const grid: HeatDay[][] = [];
+  let max = 0;
+  for (let w = 0; w < weeks; w++) {
+    const column: HeatDay[] = [];
+    for (let d = 0; d < 7; d++) {
+      const key = addDays(start, w * 7 + d);
+      const inRange = key <= today;
+      const count = inRange ? counts[key] ?? 0 : 0;
+      max = Math.max(max, count);
+      column.push({ key, count, level: 0, inRange });
+    }
+    grid.push(column);
+  }
+  for (const column of grid) {
+    for (const day of column) {
+      day.level = day.count === 0 || max === 0 ? 0 : Math.max(1, Math.ceil((day.count / max) * 4));
+    }
+  }
+  return grid;
+}
