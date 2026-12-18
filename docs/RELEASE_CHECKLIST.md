@@ -35,7 +35,7 @@ Legend: ☐ not done · ☑ done with evidence in repo or CI · ◐ prepared / d
 | Lint script + CI | ☑ | ESLint `--max-warnings 0` |
 | E2E smoke (add book, progress, clear) | ◐ | Maestro stubs in `.maestro/`; not run on device here |
 | Manual test charter executed on device | ☐ | See TEST_STRATEGY / SCREENSHOT_GUIDE |
-| Crash reporting (optional for 1.0) | ☐ | Not configured |
+| Crash reporting (optional for 1.0) | ◐ | No-op seat wired; vendor not chosen |
 | Performance check on low-end Android | ☐ | Needs physical device |
 
 ---
@@ -83,9 +83,10 @@ Legend: ☐ not done · ☑ done with evidence in repo or CI · ◐ prepared / d
 | Production keystore (Android) | ☐ | Not authorised here |
 | `eas build --profile production` iOS | ☐ | Blocked without credentials |
 | `eas build --profile production` Android | ☐ | Blocked without credentials |
-| Internal / TestFlight distribution | ☐ | |
-| Play closed testing track | ☐ | |
+| Internal / TestFlight distribution | ☐ | Soft-launch steps in LAUNCH_RUNBOOK §5 |
+| Play closed testing track | ☐ | Soft-launch steps in LAUNCH_RUNBOOK §5 |
 | Production submit config | ◐ | `eas.json` has empty `submit.production` placeholder |
+| Crash reporter vendor | ☐ | Seat in `src/services/crashReporting.ts`; see CRASH_REPORTING.md |
 
 ---
 
@@ -132,7 +133,7 @@ Legend: ☐ not done · ☑ done with evidence in repo or CI · ◐ prepared / d
 | Privacy nutrition labels | ◐ draft in DATA_SAFETY.md |
 | Encryption export compliance answered | ☑ | `ITSAppUsesNonExemptEncryption: false` + EXPORT_COMPLIANCE.md |
 | Account “Sign in with Apple” N/A explained if no auth | ☑ documented |
-| TestFlight external notes | ☐ |
+| TestFlight external notes | ◐ | Draft from STORE_LISTING / soft-launch runbook |
 | iPad layout acceptable if tablet supported | ☑ N/A | Phone-only for 1.0 |
 
 ---
