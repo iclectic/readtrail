@@ -1,4 +1,5 @@
 import React from "react";
+import { StyleSheet, View } from "react-native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { Ionicons } from "@expo/vector-icons";
 import type { RootTabParamList } from "../types/navigation";
@@ -12,6 +13,22 @@ import { t } from "../i18n";
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
 
+type IconPair = [keyof typeof Ionicons.glyphMap, keyof typeof Ionicons.glyphMap];
+const ICONS: Record<keyof RootTabParamList, IconPair> = {
+  LibraryTab: ["library", "library-outline"],
+  DiscoverTab: ["compass", "compass-outline"],
+  GoalsTab: ["flag", "flag-outline"],
+  StatsTab: ["analytics", "analytics-outline"],
+  SettingsTab: ["settings", "settings-outline"],
+};
+
+/**
+ * Tabs are peers, switched dozens of times a day, so switching never slides
+ * or animates (animate-expo: "tab switches never slide"). The selected tab is
+ * marked by a filled glyph, ink colour and a small gilt mark — state, not
+ * motion. Each tab screen draws its own editorial header, so the navigator's
+ * header is off (the old layout showed two titles).
+ */
 export function RootTabs() {
   const { colors } = useTheme();
   const copy = t();
@@ -20,21 +37,29 @@ export function RootTabs() {
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
-        tabBarActiveTintColor: colors.accent,
+        animation: "none",
+        tabBarActiveTintColor: colors.ink,
         tabBarInactiveTintColor: colors.inkSubtle,
+        tabBarLabelStyle: styles.label,
         tabBarStyle: {
           backgroundColor: colors.paperElevated,
           borderTopColor: colors.line,
+          borderTopWidth: StyleSheet.hairlineWidth,
+          elevation: 0,
         },
-        tabBarAccessibilityLabel: undefined,
-        tabBarIcon: ({ color, size }) => {
-          let iconName: keyof typeof Ionicons.glyphMap = "library-outline";
-          if (route.name === "LibraryTab") iconName = "library-outline";
-          else if (route.name === "DiscoverTab") iconName = "compass-outline";
-          else if (route.name === "GoalsTab") iconName = "flag-outline";
-          else if (route.name === "StatsTab") iconName = "stats-chart-outline";
-          else if (route.name === "SettingsTab") iconName = "settings-outline";
-          return <Ionicons name={iconName} size={size} color={color} />;
+        tabBarIcon: ({ color, focused }) => {
+          const [filled, outline] = ICONS[route.name];
+          return (
+            <View style={styles.iconWrap}>
+              <Ionicons name={focused ? filled : outline} size={22} color={focused ? colors.accent : color} />
+              <View
+                style={[
+                  styles.mark,
+                  { backgroundColor: colors.gilt, opacity: focused ? 1 : 0 },
+                ]}
+              />
+            </View>
+          );
         },
       })}
     >
@@ -46,38 +71,29 @@ export function RootTabs() {
       <Tab.Screen
         name="DiscoverTab"
         component={DiscoverScreen}
-        options={{
-          title: copy.tabs.discover,
-          headerShown: true,
-          tabBarAccessibilityLabel: copy.tabs.discover,
-        }}
+        options={{ title: copy.tabs.discover, tabBarAccessibilityLabel: copy.tabs.discover }}
       />
       <Tab.Screen
         name="GoalsTab"
         component={GoalsScreen}
-        options={{
-          title: copy.tabs.goals,
-          headerShown: true,
-          tabBarAccessibilityLabel: copy.tabs.goals,
-        }}
+        options={{ title: copy.tabs.goals, tabBarAccessibilityLabel: copy.tabs.goals }}
       />
       <Tab.Screen
         name="StatsTab"
         component={StatsScreen}
-        options={{
-          title: copy.tabs.stats,
-          headerShown: true,
-          tabBarAccessibilityLabel: copy.tabs.stats,
-        }}
+        options={{ title: copy.tabs.stats, tabBarAccessibilityLabel: copy.tabs.stats }}
       />
       <Tab.Screen
         name="SettingsTab"
         component={SettingsStack}
-        options={{
-          title: copy.tabs.settings,
-          tabBarAccessibilityLabel: copy.tabs.settings,
-        }}
+        options={{ title: copy.tabs.settings, tabBarAccessibilityLabel: copy.tabs.settings }}
       />
     </Tab.Navigator>
   );
 }
+
+const styles = StyleSheet.create({
+  label: { fontSize: 11, fontWeight: "600", letterSpacing: 0.1 },
+  iconWrap: { alignItems: "center", gap: 3, paddingTop: 2 },
+  mark: { width: 4, height: 4, borderRadius: 2 },
+});

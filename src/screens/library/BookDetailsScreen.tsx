@@ -1,45 +1,53 @@
-import React, { useCallback, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  LayoutAnimation,
-  Platform,
-  StyleSheet,
-  Text,
-  UIManager,
-  View,
-} from "react-native";
+import React, { useCallback, useMemo, useRef, useState } from "react";
+import { Alert, ScrollView, StyleSheet, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import type { Book, ProgressEntry } from "../../domain/types";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated from "react-native-reanimated";
+import type { Book, ProgressEntry, Tag } from "../../domain/types";
 import type { LibraryStackParamList } from "../../types/navigation";
-import type { Tag } from "../../domain/types";
 import { deleteBook, getBookById, getProgressEntriesByBookId, getTagsForBook } from "../../db";
 import { removeProgressEntry } from "../../services/progressService";
 import { progressPercent, statusLabel } from "../../domain/progress";
-import { Button, Chip, ProgressBar } from "../../components";
-import { BookCover } from "../../components/library/BookCover";
-import { useTheme } from "../../theme";
+import {
+  AppText,
+  BookCover,
+  Button,
+  Chip,
+  EmptyState,
+  IconButton,
+  ProgressRing,
+  Skeleton,
+  Touchable,
+  useCoverFlight,
+  useFeedback,
+  useStatusColor,
+} from "../../components";
+import { ENTER_FADE, EXIT_FADE, REFLOW, useTheme } from "../../theme";
 import { formatDate } from "../../utils/formatDate";
 import { warningHaptic, successHaptic } from "../../utils/haptics";
 import { logger } from "../../utils/logger";
 
-if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
-
 type Props = NativeStackScreenProps<LibraryStackParamList, "BookDetails">;
 
+const HISTORY_PAGE = 20;
+
 export function BookDetailsScreen({ navigation, route }: Props) {
-  const { bookId } = route.params;
-  const { colors, typography, spacing, radii, reduceMotion } = useTheme();
+  const { bookId, preview } = route.params;
+  const { colors, spacing, radii, reduceMotion } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { toast } = useFeedback();
+  const { arrive } = useCoverFlight();
+  const heroRef = useRef<View>(null);
+  const arrived = useRef(false);
   const [book, setBook] = useState<Book | null>(null);
   const [entries, setEntries] = useState<ProgressEntry[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const statusColor = useStatusColor(book?.status ?? "want_to_read");
 
   const percent = useMemo(
     () => (book ? progressPercent(book.currentPage, book.totalPages) : null),
@@ -48,7 +56,6 @@ export function BookDetailsScreen({ navigation, route }: Props) {
 
   const load = useCallback(async () => {
     try {
-      setLoading(true);
       setError(null);
       const b = await getBookById(bookId);
       if (!b) {
@@ -78,6 +85,12 @@ export function BookDetailsScreen({ navigation, route }: Props) {
     }, [load])
   );
 
+  function onHeroLayout() {
+    if (arrived.current) return;
+    arrived.current = true;
+    arrive(bookId, heroRef.current);
+  }
+
   function confirmDeleteBook() {
     if (!book) return;
     warningHaptic();
@@ -97,6 +110,7 @@ export function BookDetailsScreen({ navigation, route }: Props) {
       setDeleting(true);
       await deleteBook(book.id);
       successHaptic();
+      toast(`Deleted “${book.title}”`);
       navigation.goBack();
     } catch (e) {
       logger.error("[book-details] failed to delete book", e);
@@ -122,164 +136,330 @@ export function BookDetailsScreen({ navigation, route }: Props) {
     try {
       const updated = await removeProgressEntry(entryId, bookId);
       successHaptic();
-      if (!reduceMotion) {
-        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-      }
       setEntries((prev) => prev.filter((e) => e.id !== entryId));
       if (updated) setBook(updated);
+      toast("Progress entry removed");
     } catch (e) {
       logger.error("[book-details] failed to delete entry", e);
       Alert.alert("Error", "Could not delete this progress entry.");
     }
   }
 
-  if (loading) {
+  if (error && !book) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator color={colors.accent} />
+      <View style={[styles.flex, { backgroundColor: colors.paper }]}>
+        <EmptyState
+          title={error}
+          body="It may have been deleted on this device."
+          art="book-outline"
+          actionLabel="Back to library"
+          onAction={() => navigation.goBack()}
+        />
       </View>
     );
   }
 
-  if (error || !book) {
-    return (
-      <View style={styles.center}>
-        <Text style={{ color: colors.danger }}>{error ?? "Book not found."}</Text>
-      </View>
-    );
-  }
+  const title = book?.title ?? preview?.title ?? "";
+  const author = book ? book.author || "Unknown author" : preview?.author ?? "";
+  const coverUri = book ? book.coverUri : preview?.coverUri;
+  const visibleEntries = showAll ? entries : entries.slice(0, HISTORY_PAGE);
+  const meta = book
+    ? [statusLabel(book.status), book.format, book.genre].filter(Boolean).join(" · ")
+    : "";
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.paper, padding: spacing.md }]}>
-      <View
-        style={[
-          styles.headerCard,
-          {
-            borderColor: colors.line,
-            backgroundColor: colors.paperElevated,
-            borderRadius: radii.lg,
-            gap: spacing.xs,
-          },
-        ]}
-      >
-        <View style={{ flexDirection: "row", gap: spacing.sm }}>
-          <BookCover uri={book.coverUri} title={book.title} size="md" />
-          <View style={{ flex: 1, gap: 4 }}>
-            <Text style={[typography.title, { color: colors.ink }]} accessibilityRole="header">
-              {book.title}
-            </Text>
-            <Text style={[typography.body, { color: colors.inkMuted }]}>
-              {book.author || "Unknown author"}
-            </Text>
-            <Text style={[typography.caption, { color: colors.inkSubtle }]}>
-              {statusLabel(book.status)}
-              {book.format ? ` · ${book.format}` : ""}
-              {book.genre ? ` · ${book.genre}` : ""}
-            </Text>
-          </View>
+    <ScrollView
+      style={[styles.flex, { backgroundColor: colors.paper }]}
+      contentContainerStyle={{
+        paddingHorizontal: spacing.md + 4,
+        paddingBottom: insets.bottom + spacing.xl,
+      }}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Hero — the cover lands here from the list. */}
+      <View style={[styles.hero, { paddingTop: spacing.md, gap: spacing.md }]}>
+        <View style={[styles.heroGround, { backgroundColor: colors.paperSunken, borderRadius: radii.xl }]} />
+        <View ref={heroRef} collapsable={false} onLayout={onHeroLayout}>
+          <BookCover uri={coverUri} title={title} author={author} size="xl" elevated transitionId={bookId} />
         </View>
-        {tags.length > 0 ? (
-          <View
-            style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}
-            accessibilityLabel={`Tags: ${tags.map((t) => t.name).join(", ")}`}
-          >
-            {tags.map((tag) => (
-              <Chip key={tag.id} label={tag.name} selected />
-            ))}
-          </View>
-        ) : null}
-        <Text style={[typography.caption, { color: colors.inkMuted }]}>
-          Page {book.currentPage}
-          {book.totalPages > 0 ? ` of ${book.totalPages}` : ""}
-          {percent != null ? ` · ${percent}%` : ""}
-        </Text>
-        {percent != null ? <ProgressBar percent={percent} /> : null}
-
-        <Button
-          label="Update progress"
-          onPress={() => navigation.navigate("UpdateProgress", { bookId: book.id })}
-        />
-        <Button
-          label="Start reading session"
-          variant="secondary"
-          onPress={() => navigation.navigate("ReadingSession", { bookId: book.id })}
-        />
-        <Button
-          label="Notes & quotations"
-          variant="secondary"
-          onPress={() => navigation.navigate("NotesList", { bookId: book.id })}
-        />
-        <Button
-          label={deleting ? "Deleting…" : "Delete book"}
-          variant="danger"
-          loading={deleting}
-          onPress={confirmDeleteBook}
-        />
+        <View style={{ alignItems: "center", gap: 6, paddingHorizontal: spacing.md }}>
+          <AppText variant="display" align="center" accessibilityRole="header" numberOfLines={3}>
+            {title}
+          </AppText>
+          <AppText variant="callout" tone="muted" align="center">
+            {author}
+          </AppText>
+        </View>
       </View>
 
-      <Text style={[typography.subtitle, { color: colors.ink, marginVertical: spacing.sm }]}>
-        Progress history
-      </Text>
-
-      <FlatList
-        data={entries}
-        keyExtractor={(item) => item.id}
-        initialNumToRender={12}
-        windowSize={9}
-        removeClippedSubviews
-        ListEmptyComponent={
-          <Text style={{ color: colors.inkMuted }}>
-            Add your first progress update to start tracking.
-          </Text>
-        }
-        renderItem={({ item }) => (
+      {book ? (
+        <Animated.View entering={reduceMotion ? undefined : ENTER_FADE} style={{ gap: spacing.lg }}>
+          {/* Stat row */}
           <View
             style={[
-              styles.entry,
-              {
-                borderColor: colors.line,
-                backgroundColor: colors.paperElevated,
-                borderRadius: radii.md,
-              },
+              styles.statRow,
+              { borderColor: colors.line, borderRadius: radii.lg, backgroundColor: colors.paperElevated },
             ]}
           >
-            <View style={styles.entryHeader}>
-              <View style={{ flex: 1 }}>
-                <Text style={[typography.bodyStrong, { color: colors.ink }]}>
-                  Page {item.page}
-                </Text>
-                <Text style={[typography.caption, { color: colors.inkSubtle }]}>
-                  {formatDate(item.createdAt)}
-                </Text>
+            <Stat label="Pages" value={book.totalPages > 0 ? String(book.totalPages) : "—"} />
+            <View style={[styles.statDivider, { backgroundColor: colors.line }]} />
+            <Stat label="On page" value={String(book.currentPage)} />
+            <View style={[styles.statDivider, { backgroundColor: colors.line }]} />
+            <View style={styles.stat} accessible accessibilityLabel={`Status: ${statusLabel(book.status)}`}>
+              <View style={styles.statusLine}>
+                <View style={[styles.dot, { backgroundColor: statusColor }]} />
+                <AppText variant="bodyStrong" numberOfLines={1}>
+                  {statusLabel(book.status)}
+                </AppText>
               </View>
+              <AppText variant="eyebrow" tone="subtle">
+                Status
+              </AppText>
+            </View>
+          </View>
+
+          {/* Progress */}
+          <View style={[styles.progressBlock, { gap: spacing.md }]}>
+            {percent != null ? (
+              <ProgressRing
+                percent={percent}
+                size={84}
+                stroke={7}
+                tone={book.status === "finished" ? "gilt" : "accent"}
+                accessibilityLabel={`${percent} percent read`}
+              >
+                <AppText variant="headline" tabular>
+                  {percent}
+                  <AppText variant="caption" tone="muted">
+                    %
+                  </AppText>
+                </AppText>
+              </ProgressRing>
+            ) : null}
+            <View style={{ flex: 1, gap: spacing.xs }}>
+              <AppText variant="subtitle">
+                {book.status === "finished"
+                  ? "Finished"
+                  : percent != null
+                    ? `${Math.max(book.totalPages - book.currentPage, 0)} pages to go`
+                    : `Page ${book.currentPage}`}
+              </AppText>
+              <AppText variant="caption" tone="subtle">
+                {meta}
+              </AppText>
               <Button
-                label="Delete"
-                variant="ghost"
-                onPress={() => confirmDeleteEntry(item)}
+                label="Log progress"
+                icon="bookmark"
+                size="md"
+                onPress={() => navigation.navigate("UpdateProgress", { bookId: book.id })}
+                style={{ marginTop: spacing.xs }}
               />
             </View>
-            {item.note ? (
-              <Text style={[typography.body, { color: colors.inkMuted }]}>{item.note}</Text>
-            ) : null}
           </View>
-        )}
-      />
+
+          {/* Secondary actions */}
+          <View style={[styles.actions, { gap: spacing.sm }]}>
+            <ActionTile
+              icon="timer-outline"
+              label="Reading session"
+              onPress={() => navigation.navigate("ReadingSession", { bookId: book.id })}
+            />
+            <ActionTile
+              icon="chatbubble-ellipses-outline"
+              label="Notes & quotes"
+              onPress={() => navigation.navigate("NotesList", { bookId: book.id })}
+            />
+            <ActionTile
+              icon="create-outline"
+              label="Edit details"
+              onPress={() => navigation.navigate("AddEditBook", { bookId: book.id })}
+            />
+          </View>
+
+          {tags.length > 0 ? (
+            <View
+              style={styles.tags}
+              accessible
+              accessibilityLabel={`Tags: ${tags.map((t) => t.name).join(", ")}`}
+            >
+              {tags.map((tag) => (
+                <Chip key={tag.id} label={tag.name} appearance="soft" />
+              ))}
+            </View>
+          ) : null}
+
+          {/* History timeline */}
+          <View style={{ gap: spacing.sm }}>
+            <View style={styles.historyHead}>
+              <AppText variant="headline" accessibilityRole="header">
+                Reading trail
+              </AppText>
+              <AppText variant="caption" tone="subtle" tabular>
+                {entries.length} {entries.length === 1 ? "entry" : "entries"}
+              </AppText>
+            </View>
+            {entries.length === 0 ? (
+              <AppText variant="body" tone="muted">
+                Log your first page to start the trail.
+              </AppText>
+            ) : (
+              <View>
+                {visibleEntries.map((item, index) => (
+                  <Animated.View
+                    key={item.id}
+                    layout={reduceMotion ? undefined : REFLOW}
+                    exiting={reduceMotion ? undefined : EXIT_FADE}
+                    style={styles.entry}
+                  >
+                    <View style={styles.rail}>
+                      <View
+                        style={[
+                          styles.node,
+                          {
+                            backgroundColor: index === 0 ? colors.accent : colors.paper,
+                            borderColor: index === 0 ? colors.accent : colors.lineStrong,
+                          },
+                        ]}
+                      />
+                      {index < visibleEntries.length - 1 ? (
+                        <View style={[styles.railLine, { backgroundColor: colors.line }]} />
+                      ) : null}
+                    </View>
+                    <View style={{ flex: 1, paddingBottom: spacing.md, gap: 2 }}>
+                      <View style={styles.entryHead}>
+                        <View style={{ flex: 1 }}>
+                          <AppText variant="bodyStrong" tabular>
+                            Page {item.page}
+                            {book.totalPages > 0 ? (
+                              <AppText variant="caption" tone="subtle">
+                                {"  "}
+                                {progressPercent(item.page, book.totalPages)}%
+                              </AppText>
+                            ) : null}
+                          </AppText>
+                          <AppText variant="caption" tone="subtle">
+                            {formatDate(item.createdAt)}
+                          </AppText>
+                        </View>
+                        <IconButton
+                          icon="trash-outline"
+                          label={`Delete entry for page ${item.page}`}
+                          size={36}
+                          onPress={() => confirmDeleteEntry(item)}
+                        />
+                      </View>
+                      {item.note ? (
+                        <AppText variant="body" tone="muted">
+                          {item.note}
+                        </AppText>
+                      ) : null}
+                    </View>
+                  </Animated.View>
+                ))}
+                {!showAll && entries.length > HISTORY_PAGE ? (
+                  <Button
+                    label={`Show all ${entries.length}`}
+                    variant="quiet"
+                    size="sm"
+                    block={false}
+                    onPress={() => setShowAll(true)}
+                  />
+                ) : null}
+              </View>
+            )}
+          </View>
+
+          <Button
+            label={deleting ? "Deleting…" : "Delete book"}
+            variant="danger"
+            icon="trash-outline"
+            loading={deleting}
+            onPress={confirmDeleteBook}
+          />
+        </Animated.View>
+      ) : loading ? (
+        <View style={{ gap: spacing.md, marginTop: spacing.lg }} accessibilityLabel="Loading book">
+          <Skeleton height={64} radius={radii.lg} />
+          <Skeleton height={84} radius={radii.lg} />
+          <Skeleton height={48} radius={radii.md} />
+        </View>
+      ) : null}
+    </ScrollView>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.stat} accessible accessibilityLabel={`${label}: ${value}`}>
+      <AppText variant="headline" tabular>
+        {value}
+      </AppText>
+      <AppText variant="eyebrow" tone="subtle">
+        {label}
+      </AppText>
     </View>
   );
 }
 
+function ActionTile({
+  icon,
+  label,
+  onPress,
+}: {
+  icon: React.ComponentProps<typeof IconButton>["icon"];
+  label: string;
+  onPress: () => void;
+}) {
+  const { colors, radii, spacing } = useTheme();
+  return (
+    <Touchable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={[
+        styles.actionTile,
+        { backgroundColor: colors.paperSunken, borderRadius: radii.lg, padding: spacing.sm, gap: spacing.xs },
+      ]}
+    >
+      <IconButton
+        icon={icon}
+        label={label}
+        variant="tinted"
+        size={36}
+        onPress={onPress}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        pointerEvents="none"
+      />
+      <AppText variant="label" numberOfLines={2}>
+        {label}
+      </AppText>
+    </Touchable>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  center: { flex: 1, justifyContent: "center", alignItems: "center", gap: 8 },
-  headerCard: {
+  flex: { flex: 1 },
+  hero: { alignItems: "center", paddingBottom: 28 },
+  heroGround: { position: "absolute", left: -8, right: -8, top: 70, bottom: 0 },
+  statRow: {
+    flexDirection: "row",
+    alignItems: "center",
     borderWidth: StyleSheet.hairlineWidth,
-    padding: 14,
+    paddingVertical: 14,
   },
-  entry: {
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 12,
-    marginBottom: 10,
-    gap: 6,
-  },
-  entryHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
+  stat: { flex: 1, alignItems: "center", gap: 2, paddingHorizontal: 4 },
+  statDivider: { width: StyleSheet.hairlineWidth, alignSelf: "stretch" },
+  statusLine: { flexDirection: "row", alignItems: "center", gap: 6 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  progressBlock: { flexDirection: "row", alignItems: "center" },
+  actions: { flexDirection: "row" },
+  actionTile: { flex: 1, minHeight: 88, justifyContent: "space-between" },
+  tags: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  historyHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" },
+  entry: { flexDirection: "row", gap: 12 },
+  rail: { width: 14, alignItems: "center", paddingTop: 5 },
+  node: { width: 11, height: 11, borderRadius: 6, borderWidth: 2 },
+  railLine: { flex: 1, width: 2, marginTop: 4, borderRadius: 1 },
+  entryHead: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
 });

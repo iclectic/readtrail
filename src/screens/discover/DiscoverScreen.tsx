@@ -1,12 +1,6 @@
 import React, { useCallback, useState } from "react";
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -19,19 +13,30 @@ import {
   searchBookMetadata,
   type BookMetadataResult,
 } from "../../services/metadata";
-import { AppText, Button, EmptyState, TextField } from "../../components";
-import { useTheme } from "../../theme";
+import {
+  AppText,
+  BookCover,
+  Button,
+  EmptyState,
+  IconButton,
+  SearchField,
+  SegmentedControl,
+  SkeletonBookRow,
+  Touchable,
+} from "../../components";
+import { enterStaggered, useTheme } from "../../theme";
 import { t } from "../../i18n";
 import { logger } from "../../utils/logger";
 
 export function DiscoverScreen() {
   const insets = useSafeAreaInsets();
-  const { colors, typography, spacing, radii } = useTheme();
+  const { colors, spacing, radii, reduceMotion } = useTheme();
   const copy = t();
   const navigation = useNavigation<BottomTabNavigationProp<RootTabParamList>>();
   const [recommendations, setRecommendations] = useState<
     { book: Book; reason: string }[]
   >([]);
+  const [mode, setMode] = useState<"title" | "isbn">("title");
   const [query, setQuery] = useState("");
   const [isbn, setIsbn] = useState("");
   const [results, setResults] = useState<BookMetadataResult[]>([]);
@@ -117,155 +122,247 @@ export function DiscoverScreen() {
     });
   }
 
+  function openBook(book: Book) {
+    navigation.navigate("LibraryTab", {
+      screen: "BookDetails",
+      params: { bookId: book.id, preview: { title: book.title, author: book.author, coverUri: book.coverUri } },
+      initial: false,
+    });
+  }
+
+  const issue = new Date().toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  const [feature, ...rest] = recommendations;
+  const showingResults = results.length > 0;
+
   return (
-    <View
-      style={[
-        styles.container,
-        {
-          backgroundColor: colors.paper,
-          paddingTop: insets.top + spacing.md,
-          paddingHorizontal: spacing.md,
-          paddingBottom: insets.bottom + spacing.md,
-          gap: spacing.sm,
-        },
-      ]}
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.paper }}
+      contentContainerStyle={{
+        paddingTop: insets.top + spacing.md,
+        paddingHorizontal: spacing.md + 4,
+        paddingBottom: spacing.xxl,
+        gap: spacing.lg,
+      }}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
     >
-      <Text style={[typography.title, { color: colors.ink }]}>Discover</Text>
-      <Text style={[typography.body, { color: colors.inkMuted }]}>
-        Search catalogues when online, or follow personal recommendations from your own
-        library.
-      </Text>
-      {offlineHint ? (
-        <AppText
-          style={[
-            typography.caption,
-            {
-              color: colors.inkMuted,
-              backgroundColor: colors.accentSoft,
-              padding: spacing.sm,
-              borderRadius: radii.md,
-              overflow: "hidden",
-            },
-          ]}
-          accessibilityRole="summary"
-        >
-          {copy.common.offline} Catalogue search needs a connection; recommendations below are
-          local.
+      {/* Masthead */}
+      <View style={{ gap: spacing.xs }}>
+        <View style={[styles.rule, { borderColor: colors.ink }]}>
+          <AppText variant="eyebrow">ReadTrail Review</AppText>
+          <AppText variant="eyebrow" tone="subtle">
+            {issue}
+          </AppText>
+        </View>
+        <AppText variant="hero" accessibilityRole="header">
+          Discover
         </AppText>
+        <AppText variant="quote" tone="muted">
+          Search the catalogues, or let your own shelves suggest what comes next.
+        </AppText>
+      </View>
+
+      {/* Search */}
+      <View style={{ gap: spacing.sm }}>
+        <SegmentedControl
+          accessibilityLabel="Search by"
+          value={mode}
+          onChange={(m) => {
+            setMode(m);
+            setError(null);
+          }}
+          segments={[
+            { value: "title", label: "Title" },
+            { value: "isbn", label: "ISBN" },
+          ]}
+        />
+        {mode === "title" ? (
+          <SearchField
+            label="Search titles"
+            value={query}
+            onChangeText={setQuery}
+            placeholder="e.g. Middlemarch"
+            autoCapitalize="sentences"
+            returnKeyType="search"
+            onSubmitEditing={() => query.trim() && void onSearch()}
+          />
+        ) : (
+          <SearchField
+            label="ISBN"
+            value={isbn}
+            onChangeText={setIsbn}
+            placeholder="978…"
+            autoCapitalize="characters"
+            keyboardType="number-pad"
+            returnKeyType="search"
+            onSubmitEditing={() => isbn.trim() && void onIsbn()}
+          />
+        )}
+        <View style={styles.row}>
+          <View style={{ flex: 1 }}>
+            <Button
+              label={mode === "title" ? "Search catalogues" : "Look up ISBN"}
+              icon="search"
+              loading={loading}
+              disabled={mode === "title" ? !query.trim() : !isbn.trim()}
+              onPress={mode === "title" ? onSearch : onIsbn}
+            />
+          </View>
+          <IconButton
+            icon="barcode-outline"
+            label="Scan ISBN barcode"
+            variant="outline"
+            size={48}
+            onPress={() => navigation.navigate("LibraryTab", { screen: "BarcodeScan", initial: false })}
+          />
+        </View>
+        {offlineHint ? (
+          <View
+            style={[styles.notice, { backgroundColor: colors.accentSoft, borderRadius: radii.md, padding: spacing.sm }]}
+            accessibilityRole="summary"
+          >
+            <AppText variant="caption" tone="ink">
+              {copy.common.offline} Catalogue search needs a connection; recommendations below are local.
+            </AppText>
+          </View>
+        ) : null}
+        {error && !offlineHint ? (
+          <AppText variant="caption" tone="warning" accessibilityLiveRegion="polite">
+            {error}
+          </AppText>
+        ) : null}
+      </View>
+
+      {showingResults ? (
+        <View style={{ gap: spacing.sm }}>
+          <View style={styles.between}>
+            <AppText variant="headline" accessibilityRole="header">
+              From the catalogues
+            </AppText>
+            <Button label="Clear" variant="quiet" size="sm" block={false} onPress={() => setResults([])} />
+          </View>
+          {results.map((item, index) => (
+            <Animated.View
+              key={`${item.source}-${item.isbn ?? item.title}-${index}`}
+              entering={reduceMotion ? undefined : enterStaggered(index)}
+            >
+              <Touchable
+                onPress={() => openPrefill(item)}
+                accessibilityRole="button"
+                accessibilityLabel={`Add ${item.title} to library`}
+                style={[styles.result, { borderBottomColor: colors.line, paddingVertical: spacing.sm }]}
+              >
+                <BookCover uri={item.coverUrl} title={item.title} author={item.authors[0]} size="sm" />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <AppText variant="subtitle" numberOfLines={2}>
+                    {item.title}
+                  </AppText>
+                  <AppText variant="caption" tone="muted" numberOfLines={1}>
+                    {item.authors.join(", ") || "Unknown author"}
+                    {item.publishedYear ? ` · ${item.publishedYear}` : ""}
+                  </AppText>
+                  <AppText variant="label" tone="accent">
+                    Add to library
+                  </AppText>
+                </View>
+              </Touchable>
+            </Animated.View>
+          ))}
+        </View>
       ) : null}
 
-      <TextField
-        label="Search titles"
-        value={query}
-        onChangeText={setQuery}
-        placeholder="e.g. Middlemarch"
-        autoCapitalize="sentences"
-      />
-      <Button label="Search catalogues" loading={loading} onPress={onSearch} />
+      {loading && !showingResults ? (
+        <View style={{ gap: spacing.sm }}>
+          <SkeletonBookRow />
+          <SkeletonBookRow />
+        </View>
+      ) : null}
 
-      <TextField
-        label="ISBN"
-        value={isbn}
-        onChangeText={setIsbn}
-        placeholder="978..."
-        autoCapitalize="characters"
-      />
-      <Button label="Look up ISBN" variant="secondary" loading={loading} onPress={onIsbn} />
-      <Button
-        label="Scan ISBN barcode"
-        variant="ghost"
-        onPress={() =>
-          navigation.navigate("LibraryTab", { screen: "BarcodeScan" })
-        }
-      />
-
-      {loading ? <ActivityIndicator color={colors.accent} /> : null}
-      {error ? <Text style={{ color: colors.warning }}>{error}</Text> : null}
-
-      {results.length > 0 ? (
-        <FlatList
-          data={results}
-          keyExtractor={(item, index) => `${item.source}-${item.isbn ?? item.title}-${index}`}
-          initialNumToRender={10}
-          windowSize={9}
-          removeClippedSubviews
-          ListHeaderComponent={
-            <Text style={[typography.subtitle, { color: colors.ink, marginBottom: 8 }]}>
-              Catalogue results
-            </Text>
-          }
-          renderItem={({ item }) => (
-            <Pressable
-              onPress={() => openPrefill(item)}
-              accessibilityRole="button"
-              accessibilityLabel={`Add ${item.title} to library`}
-              style={[
-                styles.card,
-                {
-                  borderColor: colors.line,
-                  backgroundColor: colors.paperElevated,
-                  borderRadius: radii.md,
-                },
-              ]}
-            >
-              <Text style={[typography.bodyStrong, { color: colors.ink }]}>{item.title}</Text>
-              <Text style={[typography.caption, { color: colors.inkMuted }]}>
-                {item.authors.join(", ") || "Unknown author"}
-                {item.publishedYear ? ` · ${item.publishedYear}` : ""}
-              </Text>
-              <Text style={[typography.caption, { color: colors.accent }]}>Add to library</Text>
-            </Pressable>
-          )}
-        />
-      ) : (
-        <FlatList
-          data={recommendations}
-          keyExtractor={(item) => item.book.id}
-          initialNumToRender={8}
-          windowSize={7}
-          removeClippedSubviews
-          ListHeaderComponent={
-            <Text style={[typography.subtitle, { color: colors.ink, marginVertical: 8 }]}>
-              From your library
-            </Text>
-          }
-          ListEmptyComponent={
-            <EmptyState
-              title="Nothing to recommend yet"
-              body="Finish a few books or add titles to Want to read for personalised suggestions."
-            />
-          }
-          renderItem={({ item }) => (
-            <View
-              style={[
-                styles.card,
-                {
-                  borderColor: colors.line,
-                  backgroundColor: colors.paperElevated,
-                  borderRadius: radii.md,
-                },
-              ]}
-            >
-              <Text style={[typography.bodyStrong, { color: colors.ink }]}>
-                {item.book.title}
-              </Text>
-              <Text style={[typography.caption, { color: colors.inkMuted }]}>
-                {item.reason}
-              </Text>
+      {/* Editorial: from your own library */}
+      <View style={{ gap: spacing.md }}>
+        <View style={[styles.rule, { borderColor: colors.line }]}>
+          <AppText variant="eyebrow" tone="subtle">
+            From your shelves
+          </AppText>
+        </View>
+        {feature ? (
+          <Touchable
+            accessibilityRole="button"
+            accessibilityLabel={`${feature.book.title}. ${feature.reason}`}
+            accessibilityHint="Opens book details"
+            onPress={() => openBook(feature.book)}
+            pressedScale={0.98}
+            style={[
+              styles.feature,
+              { backgroundColor: colors.night, borderRadius: radii.xl, padding: spacing.lg, gap: spacing.md },
+            ]}
+          >
+            <AppText variant="eyebrow" tone="nightGilt">
+              Next up
+            </AppText>
+            <View style={styles.featureBody}>
+              <BookCover uri={feature.book.coverUri} title={feature.book.title} author={feature.book.author} size="lg" elevated />
+              <View style={{ flex: 1, gap: spacing.xs }}>
+                <AppText variant="headline" tone="night" numberOfLines={4}>
+                  {feature.book.title}
+                </AppText>
+                <AppText variant="caption" tone="nightMuted">
+                  {feature.book.author || "Unknown author"}
+                </AppText>
+              </View>
             </View>
-          )}
-        />
-      )}
-    </View>
+            <AppText variant="quote" tone="night">
+              {feature.reason}
+            </AppText>
+          </Touchable>
+        ) : (
+          <EmptyState
+            inline
+            title="Nothing to recommend yet"
+            body="Finish a few books or add titles to Want to read for personalised suggestions."
+          />
+        )}
+        {rest.map((item, index) => (
+          <Touchable
+            key={item.book.id}
+            accessibilityRole="button"
+            accessibilityLabel={`${item.book.title}. ${item.reason}`}
+            accessibilityHint="Opens book details"
+            onPress={() => openBook(item.book)}
+            style={[styles.numbered, { borderBottomColor: colors.line, paddingBottom: spacing.md }]}
+          >
+            <AppText variant="numeral" tone="gilt" tabular style={styles.number}>
+              {String(index + 2).padStart(2, "0")}
+            </AppText>
+            <View style={{ flex: 1, gap: 2 }}>
+              <AppText variant="subtitle" numberOfLines={2}>
+                {item.book.title}
+              </AppText>
+              <AppText variant="caption" tone="muted">
+                {item.reason}
+              </AppText>
+            </View>
+            <BookCover uri={item.book.coverUri} title={item.book.title} size="xs" />
+          </Touchable>
+        ))}
+      </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  card: {
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 12,
-    marginBottom: 10,
-    gap: 4,
+  rule: {
+    borderTopWidth: 2,
+    paddingTop: 6,
+    flexDirection: "row",
+    justifyContent: "space-between",
   },
+  row: { flexDirection: "row", gap: 8, alignItems: "center" },
+  between: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  notice: {},
+  result: { flexDirection: "row", gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, alignItems: "center" },
+  feature: {},
+  featureBody: { flexDirection: "row", gap: 16, alignItems: "flex-end" },
+  numbered: { flexDirection: "row", gap: 14, alignItems: "center", borderBottomWidth: StyleSheet.hairlineWidth },
+  number: { width: 44 },
 });

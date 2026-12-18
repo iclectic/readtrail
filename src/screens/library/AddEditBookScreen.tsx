@@ -5,9 +5,9 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { LibraryStackParamList } from "../../types/navigation";
 import {
@@ -21,8 +21,17 @@ import {
 import { createId } from "../../domain";
 import { statusLabel } from "../../domain/progress";
 import { createBook, getAllTags, getBookById, getTagsForBook, updateBook } from "../../db";
-import { Button, Chip, TextField } from "../../components";
-import { TagEditor } from "../../components/library/TagEditor";
+import {
+  AppText,
+  BookCover,
+  Button,
+  Chip,
+  SegmentedControl,
+  Skeleton,
+  TagEditor,
+  TextField,
+  useFeedback,
+} from "../../components";
 import { useTheme } from "../../theme";
 import { searchBookMetadata, lookupBookByIsbn } from "../../services/metadata";
 import { setBookTagsFromNames } from "../../services/tagsService";
@@ -36,7 +45,9 @@ export function AddEditBookScreen({ navigation, route }: Props) {
   const bookId = route.params?.bookId;
   const prefill = route.params?.prefill;
   const isEdit = Boolean(bookId);
-  const { colors, typography, spacing } = useTheme();
+  const { colors, spacing, radii } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { toast } = useFeedback();
 
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
@@ -159,6 +170,7 @@ export function AddEditBookScreen({ navigation, route }: Props) {
       if (result.subjects?.[0]) setGenre(result.subjects[0]);
       if (result.isbn) setIsbn(result.isbn);
       successHaptic();
+      toast("Details filled from catalogue");
     } catch (e) {
       logger.error("[book] isbn lookup failed", e);
       Alert.alert(
@@ -269,6 +281,7 @@ export function AddEditBookScreen({ navigation, route }: Props) {
       }
       if (savedId) await setBookTagsFromNames(savedId, tagNames);
       successHaptic();
+      toast(isEdit ? "Changes saved" : `Added “${title.trim()}”`);
       navigation.goBack();
     } catch (e) {
       logger.error("[book] save failed", e);
@@ -281,138 +294,199 @@ export function AddEditBookScreen({ navigation, route }: Props) {
   if (loading) {
     return (
       <View
-        style={styles.loading}
+        style={[styles.loading, { backgroundColor: colors.paper, padding: spacing.lg, gap: spacing.md }]}
         accessibilityRole="progressbar"
         accessibilityLabel="Loading book form"
       >
-        <Text style={{ color: colors.inkMuted }}>Loading…</Text>
+        <Skeleton width={120} height={180} radius={radii.sm} />
+        <Skeleton height={48} radius={radii.md} />
+        <Skeleton height={48} radius={radii.md} />
       </View>
     );
   }
+
+  const numericKeyboard = Platform.select({ ios: "number-pad", android: "numeric" } as const);
 
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: colors.paper }}
       behavior={Platform.select({ ios: "padding", android: undefined })}
     >
-      <ScrollView contentContainerStyle={{ padding: spacing.md, gap: spacing.sm }} keyboardShouldPersistTaps="handled">
-        <Text
-          style={[typography.title, { color: colors.ink }]}
-          accessibilityRole="header"
-        >
-          {isEdit ? "Edit book" : "Add book"}
-        </Text>
-        <TextField label="Title *" value={title} onChangeText={setTitle} error={titleError} autoCapitalize="sentences" />
-        <Button label="Search catalogues" variant="secondary" loading={lookingUp} onPress={onSearchTitle} />
-
-        <TextField label="Author" value={author} onChangeText={setAuthor} autoCapitalize="words" />
-        <TextField
-          label="Total pages"
-          value={totalPages}
-          onChangeText={setTotalPages}
-          error={totalPagesError}
-          keyboardType={Platform.select({ ios: "number-pad", android: "numeric" })}
-        />
-        <TextField label="ISBN" value={isbn} onChangeText={setIsbn} autoCapitalize="characters" />
-        <View style={styles.row}>
-          <View style={{ flex: 1 }}>
-            <Button label="Look up ISBN" variant="secondary" loading={lookingUp} onPress={onLookupIsbn} />
+      <ScrollView
+        contentContainerStyle={{
+          padding: spacing.md + 4,
+          paddingBottom: insets.bottom + spacing.xl,
+          gap: spacing.lg,
+        }}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* Live cover: the generated binding updates as the title is typed. */}
+        <View style={[styles.preview, { gap: spacing.md }]}>
+          <BookCover
+            uri={coverUri.trim() || null}
+            title={title.trim() || "Untitled"}
+            author={author.trim()}
+            size="lg"
+            elevated
+          />
+          <View style={{ flex: 1, gap: 4 }}>
+            <AppText variant="eyebrow" tone="subtle">
+              {isEdit ? "Editing" : "New book"}
+            </AppText>
+            <AppText variant="headline" accessibilityRole="header" numberOfLines={3}>
+              {title.trim() || "Untitled"}
+            </AppText>
+            <AppText variant="callout" tone="muted" numberOfLines={2}>
+              {author.trim() || "Author"}
+            </AppText>
           </View>
-          {!isEdit ? (
+        </View>
+
+        <Section title="The essentials">
+          <TextField label="Title *" value={title} onChangeText={setTitle} error={titleError} autoCapitalize="sentences" />
+          <TextField label="Author" value={author} onChangeText={setAuthor} autoCapitalize="words" />
+          <TextField
+            label="Total pages"
+            value={totalPages}
+            onChangeText={setTotalPages}
+            error={totalPagesError}
+            keyboardType={numericKeyboard}
+          />
+          <Button
+            label="Fill from catalogues"
+            variant="secondary"
+            icon="search"
+            loading={lookingUp}
+            onPress={onSearchTitle}
+            accessibilityHint="Searches online catalogues by title"
+          />
+        </Section>
+
+        <Section title="ISBN">
+          <TextField label="ISBN" value={isbn} onChangeText={setIsbn} autoCapitalize="characters" icon="barcode-outline" />
+          <View style={styles.row}>
             <View style={{ flex: 1 }}>
-              <Button
-                label="Scan barcode"
-                variant="secondary"
-                onPress={() => navigation.navigate("BarcodeScan")}
+              <Button label="Look up" variant="secondary" icon="cloud-download-outline" loading={lookingUp} onPress={onLookupIsbn} />
+            </View>
+            {!isEdit ? (
+              <View style={{ flex: 1 }}>
+                <Button
+                  label="Scan"
+                  variant="secondary"
+                  icon="scan-outline"
+                  onPress={() => navigation.navigate("BarcodeScan")}
+                />
+              </View>
+            ) : null}
+          </View>
+        </Section>
+
+        <Section title="On your shelf">
+          <AppText variant="label" tone="muted">Status</AppText>
+          <View
+            style={styles.row}
+            accessibilityRole="radiogroup"
+            accessibilityLabel={`Status, ${statusLabel(status)} selected`}
+          >
+            {BOOK_STATUSES.map((s) => (
+              <Chip key={s} label={statusLabel(s)} accessibilityRole="radio" selected={status === s} onPress={() => setStatus(s)} />
+            ))}
+          </View>
+          <AppText variant="label" tone="muted">Format</AppText>
+          <SegmentedControl
+            accessibilityLabel="Format"
+            value={format}
+            onChange={setFormat}
+            segments={BOOK_FORMATS.map((f) => ({
+              value: f,
+              label: f === "ebook" ? "Ebook" : f[0]!.toUpperCase() + f.slice(1),
+            }))}
+          />
+          <AppText variant="label" tone="muted">Ownership</AppText>
+          <SegmentedControl
+            accessibilityLabel="Ownership"
+            value={ownership}
+            onChange={setOwnership}
+            segments={OWNERSHIP_TYPES.map((o) => ({ value: o, label: o[0]!.toUpperCase() + o.slice(1) }))}
+          />
+        </Section>
+
+        <Section title="Details">
+          <View style={styles.row}>
+            <View style={{ flex: 1 }}>
+              <TextField label="Genre" value={genre} onChangeText={setGenre} />
+            </View>
+            <View style={{ width: 120 }}>
+              <TextField
+                label="Rating (0–5)"
+                value={rating}
+                onChangeText={setRating}
+                keyboardType={Platform.select({ ios: "decimal-pad", android: "numeric" })}
               />
             </View>
-          ) : null}
-        </View>
+          </View>
+          <View style={styles.row}>
+            <View style={{ flex: 1 }}>
+              <TextField label="Publisher" value={publisher} onChangeText={setPublisher} />
+            </View>
+            <View style={{ width: 120 }}>
+              <TextField
+                label="Year"
+                accessibilityLabel="Published year"
+                value={publishedYear}
+                onChangeText={setPublishedYear}
+                keyboardType={numericKeyboard}
+              />
+            </View>
+          </View>
+          <TextField
+            label="Cover image URL"
+            value={coverUri}
+            onChangeText={setCoverUri}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            hint="Leave empty for a generated cloth cover."
+          />
+          <TextField
+            label="Description"
+            value={description}
+            onChangeText={setDescription}
+            multiline
+            style={{ minHeight: 90, textAlignVertical: "top" }}
+          />
+        </Section>
 
-        <Text style={[typography.label, { color: colors.ink }]} accessibilityRole="header">
-          Status
-        </Text>
-        <View
-          style={styles.row}
-          accessibilityRole="radiogroup"
-          accessibilityLabel={`Status, ${statusLabel(status)} selected`}
-        >
-          {BOOK_STATUSES.map((s) => (
-            <Chip key={s} label={statusLabel(s)} selected={status === s} onPress={() => setStatus(s)} />
-          ))}
-        </View>
+        <Section title="Tags">
+          <TagEditor value={tagNames} suggestions={tagSuggestions} onChange={setTagNames} />
+        </Section>
 
-        <Text style={[typography.label, { color: colors.ink }]} accessibilityRole="header">
-          Format
-        </Text>
-        <View
-          style={styles.row}
-          accessibilityRole="radiogroup"
-          accessibilityLabel={`Format, ${format} selected`}
-        >
-          {BOOK_FORMATS.map((f) => (
-            <Chip
-              key={f}
-              label={f === "ebook" ? "Ebook" : f[0]!.toUpperCase() + f.slice(1)}
-              selected={format === f}
-              onPress={() => setFormat(f)}
-            />
-          ))}
-        </View>
-
-        <Text style={[typography.label, { color: colors.ink }]} accessibilityRole="header">
-          Ownership
-        </Text>
-        <View
-          style={styles.row}
-          accessibilityRole="radiogroup"
-          accessibilityLabel={`Ownership, ${ownership} selected`}
-        >
-          {OWNERSHIP_TYPES.map((o) => (
-            <Chip
-              key={o}
-              label={o[0]!.toUpperCase() + o.slice(1)}
-              selected={ownership === o}
-              onPress={() => setOwnership(o)}
-            />
-          ))}
-        </View>
-
-        <TextField label="Genre" value={genre} onChangeText={setGenre} />
-        <TextField label="Publisher" value={publisher} onChangeText={setPublisher} />
-        <TextField
-          label="Published year"
-          value={publishedYear}
-          onChangeText={setPublishedYear}
-          keyboardType={Platform.select({ ios: "number-pad", android: "numeric" })}
+        <Button
+          label={saving ? "Saving…" : isEdit ? "Save changes" : "Add to library"}
+          size="lg"
+          icon={isEdit ? "checkmark" : "add"}
+          loading={saving}
+          onPress={onSave}
         />
-        <TextField
-          label="Rating (0–5)"
-          value={rating}
-          onChangeText={setRating}
-          keyboardType={Platform.select({ ios: "decimal-pad", android: "numeric" })}
-        />
-        <TextField
-          label="Description"
-          value={description}
-          onChangeText={setDescription}
-          multiline
-          style={{ minHeight: 90, textAlignVertical: "top" }}
-        />
-
-        <TagEditor
-          value={tagNames}
-          suggestions={tagSuggestions}
-          onChange={setTagNames}
-        />
-
-        <Button label={saving ? "Saving…" : "Save"} loading={saving} onPress={onSave} />
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  const { spacing } = useTheme();
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <AppText variant="eyebrow" tone="subtle" accessibilityRole="header">
+        {title}
+      </AppText>
+      {children}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  loading: { flex: 1, alignItems: "center", justifyContent: "center" },
+  loading: { flex: 1, alignItems: "center" },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  preview: { flexDirection: "row", alignItems: "flex-end" },
 });

@@ -1,7 +1,7 @@
 import React from "react";
-import { Alert, Linking, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Linking, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Button } from "../../components";
+import { AppText, Button, ScreenHeader } from "../../components";
 import { privacyPolicyUrl, SUPPORT_EMAIL } from "../../config/release";
 import { useTheme } from "../../theme";
 
@@ -42,29 +42,31 @@ const SECTIONS: { title: string; body: string }[] = [
 
 export function PrivacyScreen() {
   const insets = useSafeAreaInsets();
-  const { colors, typography, spacing, radii } = useTheme();
+  const { colors, spacing } = useTheme();
   const publicUrl = privacyPolicyUrl();
 
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.paper }}
       contentContainerStyle={{
-        paddingTop: spacing.md,
-        paddingBottom: insets.bottom + spacing.md,
-        paddingHorizontal: spacing.md,
-        gap: spacing.sm,
+        paddingTop: spacing.sm,
+        paddingBottom: insets.bottom + spacing.xl,
+        paddingHorizontal: spacing.md + 4,
+        gap: spacing.lg,
       }}
       accessibilityLabel="Privacy notice"
     >
-      <Text style={[typography.title, { color: colors.ink }]}>Privacy notice</Text>
-      <Text style={[typography.body, { color: colors.inkMuted }]}>
-        This in-app notice mirrors the hostable draft in docs/site/privacy. Host that page
-        publicly before store submission, then set PRIVACY_POLICY_URL in the release config.
-      </Text>
+      <ScreenHeader
+        compact
+        eyebrow="Your data stays yours"
+        title="Privacy notice"
+        subtitle="This in-app notice mirrors the hostable draft in docs/site/privacy. Host that page publicly before store submission, then set PRIVACY_POLICY_URL in the release config."
+      />
       {publicUrl ? (
         <Button
           label="Open hosted privacy policy"
           variant="secondary"
+          icon="open-outline"
           onPress={() => {
             Linking.openURL(publicUrl).catch(() => {
               Alert.alert("Error", "Could not open the privacy policy URL.");
@@ -72,24 +74,19 @@ export function PrivacyScreen() {
           }}
         />
       ) : null}
-      {SECTIONS.map((section) => (
-        <View
-          key={section.title}
-          style={[
-            styles.card,
-            {
-              borderColor: colors.line,
-              backgroundColor: colors.paperElevated,
-              borderRadius: radii.lg,
-              padding: spacing.md,
-              gap: spacing.xs,
-            },
-          ]}
-        >
-          <Text style={[typography.subtitle, { color: colors.ink }]}>{section.title}</Text>
-          <Text style={[typography.body, { color: colors.inkMuted, lineHeight: 22 }]}>
-            {section.body}
-          </Text>
+      {SECTIONS.map((section, index) => (
+        <View key={section.title} style={[styles.section, { borderTopColor: colors.line, paddingTop: spacing.md }]}>
+          <AppText variant="numeral" tone="gilt" tabular style={styles.number}>
+            {String(index + 1).padStart(2, "0")}
+          </AppText>
+          <View style={{ flex: 1, gap: spacing.xs }}>
+            <AppText variant="subtitle" accessibilityRole="header">
+              {section.title}
+            </AppText>
+            <AppText variant="body" tone="muted" selectable>
+              {section.body}
+            </AppText>
+          </View>
         </View>
       ))}
     </ScrollView>
@@ -97,5 +94,6 @@ export function PrivacyScreen() {
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: StyleSheet.hairlineWidth },
+  section: { flexDirection: "row", gap: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  number: { width: 40 },
 });

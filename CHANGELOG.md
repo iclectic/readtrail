@@ -3,6 +3,21 @@
 All notable changes to ReadTrail are documented in this file.  
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — Design overhaul
+
+### Changed
+
+- New "Paper & Ink" design system: warm paper surfaces, ink text, deep-green accent, gilt for achievement; Instrument Serif for display type and figures. Every colour pair is checked for WCAG AA in tests.
+- Every screen redesigned: editorial headers in place of duplicated native titles, generated cloth covers instead of initials, a "Continue reading" shelf, night cards for streaks, sessions, memory and the annual report.
+- Motion rebuilt on Reanimated 4: spring-based cover flight from library to details, list reflow on filter/delete, sliding segmented control, animated progress rings and bars, heatmap reveal, press feedback. All of it respects Reduce motion (app setting or system).
+- Success alerts replaced by toasts; milestone celebrations at 25/50/75% and on finishing a book.
+- Reading calendar uses theme colours (fixes dark mode).
+
+### Added
+
+- `src/theme/motion.ts`, new components (IconButton, SegmentedControl, Stepper, ProgressRing, Skeleton, ListRow, Surface, ScreenHeader, ActivityHeatmap, StatTile, FeedbackProvider, CoverFlight).
+- `domain/milestones.ts` and `activityGrid` for the heatmap, with tests; palette contrast tests.
+
 ## [1.0.0] — Unreleased (candidate)
 
 First public offline-first release candidate.

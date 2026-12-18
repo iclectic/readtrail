@@ -45,3 +45,13 @@ export function errorHaptic() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
   }
 }
+
+/**
+ * Selection tick — a value stepping past a detent (segmented control, chip,
+ * stepper). One per semantic event, always paired with a visual change.
+ */
+export function selectionHaptic() {
+  if (Platform.OS !== "web") {
+    void Haptics.selectionAsync();
+  }
+}

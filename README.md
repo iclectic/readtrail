@@ -89,7 +89,7 @@ A short map, not a tour.
 | `src/domain/` | Pure rules (progress, streaks, goals, analytics) |
 | `src/db/` | SQLite, migrations, repositories |
 | `src/services/` | Progress, sessions, backup, metadata, recommendations |
-| `src/theme/` and `src/components/` | Design system |
+| `src/theme/` and `src/components/` | Paper & Ink design system |
 | `src/screens/` | Library, Discover, Goals, Stats, Settings, Notes |
 | `docs/` | Architecture, launch runbook, store copy, checklists |
 | `store/` | Listing metadata and phone screenshots |
@@ -117,6 +117,7 @@ Soft launch notes (internal testing / TestFlight) are in the same runbook.
 - `docs/ACCESSIBILITY.md` for a11y status
 - `docs/SECURITY.md` for dependency triage
 - `docs/IMPLEMENTATION_PROGRESS.md` for what is done
+- `docs/design/DESIGN_SYSTEM.md` for Paper & Ink
 
 
 ## Licence
