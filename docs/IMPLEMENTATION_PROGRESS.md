@@ -1,6 +1,6 @@
 # ReadTrail implementation progress
 
-Living tracker. Update when phases complete. **Do not mark work done without evidence in the repository.**
+Living tracker. Update when phases complete. Do not mark work done without evidence in the repository.
 
 ---
 
@@ -8,36 +8,37 @@ Living tracker. Update when phases complete. **Do not mark work done without evi
 
 ### Offline 1.0 engineering on `main`
 
-Privacy URL, screenshot pack tooling, security audit, accessibility/phone-first, owner preflight, proprietary licence.
+Tracker MVP, privacy URL, screenshots, licence, a11y, security triage, owner preflight.
 
-### Store screenshots (this stage)
+### Presentability polish (this stage)
 
-- [x] Captured six phone PNGs on Android emulator (1080×2400) from the shipping UI + demo seed
-- [x] `npm run check:screenshots` passes
-- [x] Metro-compatible dependency fix: drop `image-size@2` override (breaks asset transform); keep `postcss` override
+- [x] Human-voiced README (no em dashes)
+- [x] Feature audit refreshed (screenshots marked implemented; reader stays deferred)
+- [x] Soft-launch section in launch runbook (Play internal + TestFlight)
+- [x] Optional crash-reporting seat (`src/services/crashReporting.ts` + docs)
 
 ---
 
 ## Current
 
-Remaining work is **owner-only** (see `npm run preflight` / [LAUNCH_RUNBOOK.md](./LAUNCH_RUNBOOK.md)):
+Owner-only before public store:
 
-1. Confirm `support@readtrail.app` mailbox is monitored
-2. Add `EXPO_TOKEN` / link EAS + production signing credentials
-3. Explicitly authorise production build + store submit
-4. Device VoiceOver / TalkBack smoke on a physical phone
+1. Confirm `support@readtrail.app` is monitored
+2. Expo / EAS credentials
+3. Authorise production build and submit
+4. Physical-device VoiceOver / TalkBack smoke
 
-Optional: enable GitHub Pages for a cleaner privacy URL (API enablement is 403 for this agent).
+Optional: enable GitHub Pages for a cleaner privacy URL.
 
 ---
 
-## Remaining (deferred product)
+## Deferred on purpose
 
-- [ ] Optional AI features
-- [ ] Cloud sync / social
-- [ ] Optional: cleaner privacy host than jsDelivr
-- [ ] Optional: re-enable iPad with tablet screenshots
-- [ ] Optional: switch to an open-source licence later
+- AI
+- Cloud sync / social
+- Ebook reader (EPUB / MOBI / Kindle)
+- iPad claim + tablet screenshots
+- Open-source licence switch
 
 ---
 
@@ -45,12 +46,11 @@ Optional: enable GitHub Pages for a cleaner privacy URL (API enablement is 403 f
 
 | Check | Result |
 |-------|--------|
-| `npm run verify` | Passed (typecheck, 60 tests, lint) |
-| `npm run check:screenshots` | Passed (6/6 PNGs ≥ 1080×1920) |
-| `npm run preflight` | Engineering OK; 4 owner items open |
+| `npm run verify` | Re-run on this stage |
+| `npm run preflight` | Engineering OK; owner items remain |
 
 ---
 
 ## Next recommended action
 
-Owner: confirm support mailbox, provide Expo token / store credentials, then authorise EAS build and submit.
+Owner: soft-launch on an internal track, then authorise public submit when ready.
